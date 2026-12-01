@@ -86,8 +86,10 @@ export class NeonDystopiaGame {
   }
 
   private getDistrictAt(x: number, y: number): string {
-    if (this.player && this.player.z === 0) {
-      return 'Undercity Metro (B1)';
+    if (this.player) {
+      if (this.player.z === 0) return 'Abyssal Sump (B3)';
+      if (this.player.z === 1) return 'Upper Sewers (B2)';
+      if (this.player.z === 2) return 'Undercity Metro (B1)';
     }
     for (const d of this.world.districts) {
       if (x >= d.x1 && x <= d.x2 && y >= d.y1 && y <= d.y2) {
@@ -320,9 +322,11 @@ export class NeonDystopiaGame {
     }
 
     if (tile.kind === 'stairs_up') {
-      this.addLog('Stairs leading UP. Press < or E to go up a floor.', 'info');
+      this.addLog(`${tile.name}. Press < or E to climb up.`, 'info');
     } else if (tile.kind === 'stairs_down') {
-      this.addLog('Stairs leading DOWN. Press > or E to go down a floor.', 'info');
+      this.addLog(`${tile.name}. Press > or E to go down.`, 'info');
+    } else if (tile.kind === 'manhole') {
+      this.addLog('An iron sewer manhole (Kanaldeckel). Press > or E to climb down into the sewers.', 'info');
     } else if (tile.kind === 'bed') {
       this.addLog('A cramped sleeping pad. Smells faintly of ozone and disinfectant.');
     }
@@ -455,11 +459,11 @@ export class NeonDystopiaGame {
 
     let targetZ = p.z;
     if ((dir === 'up' || dir === 'auto') && tile.kind === 'stairs_up') {
-      targetZ = Math.min(this.world.levels - 1, p.z + 1);
-    } else if ((dir === 'down' || dir === 'auto') && tile.kind === 'stairs_down') {
-      targetZ = Math.max(0, p.z - 1);
+      targetZ = tile.targetZ !== undefined ? tile.targetZ : Math.min(this.world.levels - 1, p.z + 1);
+    } else if ((dir === 'down' || dir === 'auto') && (tile.kind === 'stairs_down' || tile.kind === 'manhole')) {
+      targetZ = tile.targetZ !== undefined ? tile.targetZ : Math.max(0, p.z - 1);
     } else {
-      this.addLog('Stand on a stairwell (< or >) to change floors.');
+      this.addLog('Stand on stairs (< / >) or a manhole (O) to change levels.');
       return;
     }
 

@@ -15,6 +15,8 @@ export type TileKind =
   | 'stairs_up'
   | 'stairs_down'
   | 'stairs_both'
+  | 'manhole'
+  | 'water'
   | 'landing'
   | 'streetlamp'
   | 'terminal'
@@ -38,6 +40,8 @@ export interface Tile {
   name: string;
   description: string;
   indoor: boolean;
+  /** Optional explicit destination Z-level for manholes / deep shafts */
+  targetZ?: number;
 }
 
 export interface LightSource {

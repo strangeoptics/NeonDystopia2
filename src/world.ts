@@ -2,9 +2,9 @@ import { DistrictZone, Entity, LightSource, RGB, Tile, TileKind, Vehicle, WorldD
 
 export const WORLD_WIDTH = 108;
 export const WORLD_HEIGHT = 64;
-export const WORLD_LEVELS = 5; // 0: B1 Metro, 1: GF Street, 2: 1F, 3: 2F, 4: 3F Roof
-export const GROUND_Z = 1;
-export const PLAYER_START_Z = 2;
+export const WORLD_LEVELS = 7; // 0: B3 Abyssal Sump, 1: B2 Sewers, 2: B1 Metro, 3: GF Street, 4: 1F, 5: 2F, 6: 3F Roof
+export const GROUND_Z = 3;
+export const PLAYER_START_Z = 4;
 
 const C_DOT: RGB = { r: 215, g: 222, b: 226 };
 const C_ASPHALT: RGB = { r: 72, g: 78, b: 90 };
@@ -194,30 +194,32 @@ function counterTile(glyph = '█', name = 'Reception Counter', desc = 'Bullet-r
   return makeTile('counter', glyph, C_COUNTER, false, false, name, desc, true);
 }
 
-function stairsUpTile(): Tile {
-  return makeTile(
-    'stairs_up',
-    '<',
-    C_STAIRS_UP,
-    true,
-    false,
-    'Stairs Up',
-    'Concrete stairwell leading up to the next floor. Press < or E to ascend.',
-    true
-  );
+function stairsUpTile(targetZ?: number, name = 'Stairs Up', desc = 'Concrete stairwell leading up to the next floor. Press < or E to ascend.'): Tile {
+  const t = makeTile('stairs_up', '<', C_STAIRS_UP, true, false, name, desc, true);
+  if (targetZ !== undefined) t.targetZ = targetZ;
+  return t;
 }
 
-function stairsDownTile(): Tile {
-  return makeTile(
-    'stairs_down',
-    '>',
-    C_STAIRS_DOWN,
+function stairsDownTile(targetZ?: number, name = 'Stairs Down', desc = 'Concrete stairwell leading down to the floor below. Press > or E to descend.'): Tile {
+  const t = makeTile('stairs_down', '>', C_STAIRS_DOWN, true, false, name, desc, true);
+  if (targetZ !== undefined) t.targetZ = targetZ;
+  return t;
+}
+
+function manholeTile(targetZ: number): Tile {
+  const t = makeTile(
+    'manhole',
+    'O',
+    { r: 168, g: 182, b: 175 },
     true,
     false,
-    'Stairs Down',
-    'Concrete stairwell leading down to the floor below. Press > or E to descend.',
-    true
+    'Sewer Manhole (Kanaldeckel)',
+    'Heavy cast-iron street manhole emitting warm damp steam. Press > or E to descend into the sewers.',
+    false,
+    { r: 24, g: 30, b: 28 }
   );
+  t.targetZ = targetZ;
+  return t;
 }
 
 function landingTile(): Tile {
@@ -1196,10 +1198,512 @@ function buildSubwayStation(
   return b1[0];
 }
 
+/**
+ * Builds B2 — Upper Sewers (z = 1):
+ * A sprawling drainage network beneath the city connected to 5 street manholes (O),
+ * featuring murky green sewer canals (~), narrow catwalks, maintenance chambers,
+ * and 3 deep shafts descending to B3 — Abyssal Sump (z = 0).
+ */
+function buildUpperSewers(
+  lights: LightSource[],
+  entities: Entity[],
+  items: WorldItem[]
+): Tile[][] {
+  const rockTile = () =>
+    makeTile('wall', ' ', { r: 18, g: 22, b: 20 }, false, true, 'Sewer Masonry', 'Damp mossy brick-and-concrete sewer wall.', true);
+  const sewerWall = (g = '▓') =>
+    makeTile('wall', g, { r: 92, g: 108, b: 96 }, false, true, 'Damp Sewer Wall', 'Slime-coated concrete drainage wall.', true);
+  const walkway = () =>
+    makeTile('floor', '·', { r: 112, g: 126, b: 114 }, true, false, 'Sewer Walkway', 'Slick concrete drainage ledge beside the foul canal.', true);
+  const catwalk = () =>
+    makeTile('carpet', '░', { r: 140, g: 152, b: 138 }, true, false, 'Rusted Catwalk', 'Creaking iron grate spanning the sewer channel.', true);
+  const canalWater = () =>
+    makeTile('water', '~', { r: 78, g: 168, b: 108 }, false, false, 'Murky Sewer Water', 'Slow-moving green industrial runoff smelling of ozone and rust.', true, { r: 14, g: 34, b: 24 });
+
+  const b2: Tile[][][] = [
+    Array.from({ length: WORLD_HEIGHT }, () => Array.from({ length: WORLD_WIDTH }, () => rockTile())),
+  ];
+
+  const carveRect = (x1: number, y1: number, x2: number, y2: number) => {
+    for (let y = y1 - 1; y <= y2 + 1; y++) {
+      for (let x = x1 - 1; x <= x2 + 1; x++) {
+        if (b2[0][y]?.[x]?.kind === 'wall' && b2[0][y][x].glyph === ' ') {
+          setTile(b2, 0, x, y, sewerWall('▓'));
+        }
+      }
+    }
+    fillRect(b2, 0, x1, y1, x2, y2, walkway);
+  };
+
+  // Main East-West Collector Tunnel (y = 32..36, x = 6..92) with central canal (y = 34)
+  carveRect(6, 32, 92, 36);
+  for (let x = 7; x <= 91; x++) {
+    setTile(b2, 0, x, 34, canalWater());
+  }
+  for (const bx of [10, 24, 38, 52, 66, 82, 89]) {
+    setTile(b2, 0, bx, 34, catwalk());
+  }
+
+  // North-South Branches connecting all 5 street manholes
+  carveRect(6, 18, 9, 34);
+  carveRect(13, 35, 17, 51);
+  carveRect(12, 27, 20, 31);
+
+  carveRect(50, 20, 54, 34);
+  carveRect(56, 35, 60, 53);
+  carveRect(46, 28, 58, 38);
+  for (let x = 48; x <= 56; x++) {
+    setTile(b2, 0, x, 33, canalWater());
+    setTile(b2, 0, x, 34, canalWater());
+  }
+  setTile(b2, 0, 52, 33, catwalk());
+  setTile(b2, 0, 52, 34, catwalk());
+
+  carveRect(87, 15, 91, 35);
+  carveRect(78, 28, 86, 37);
+
+  // 5 Street Manhole Ladders UP to GF (z = 3)
+  const manholes: Array<[number, number]> = [
+    [7, 20],
+    [52, 22],
+    [15, 49],
+    [58, 51],
+    [89, 17],
+  ];
+  for (const [mx, my] of manholes) {
+    setTile(
+      b2,
+      0,
+      mx,
+      my,
+      stairsUpTile(GROUND_Z, 'Manhole Ladder (Up to Street)', 'Rusted iron rungs climbing straight up to the street manhole. Press < or E.')
+    );
+    lights.push({ x: mx, y: my, z: 1, radius: 5.5, intensity: 0.72, color: { r: 165, g: 215, b: 185 } });
+  }
+
+  // 3 Deep Drainage Shafts DOWN to B3 — Abyssal Sump (z = 0)
+  const deepShafts: Array<[number, number]> = [
+    [16, 29],
+    [52, 37],
+    [82, 30],
+  ];
+  for (const [sx, sy] of deepShafts) {
+    setTile(
+      b2,
+      0,
+      sx,
+      sy,
+      stairsDownTile(0, 'Abyssal Drain Shaft (Down to B3)', 'A dark, echoing shaft descending into the deep bio-luminous sump. Press > or E.')
+    );
+    lights.push({ x: sx, y: sy, z: 1, radius: 5.5, intensity: 0.75, color: { r: 115, g: 245, b: 180 }, flicker: true });
+  }
+
+  for (const lx of [22, 36, 68, 80]) {
+    lights.push({ x: lx, y: 32, z: 1, radius: 6.5, intensity: 0.68, color: { r: 155, g: 225, b: 150 }, flicker: lx === 36 });
+  }
+
+  // Tier 1 Sewer Creatures
+  entities.push(
+    {
+      id: 'sewer-rat-1',
+      name: 'Chrome-Tooth Rat',
+      description: 'An oversized sewer rat with corroded steel fangs and twitching whiskers.',
+      glyph: 'r',
+      fg: { r: 195, g: 172, b: 96 },
+      x: 8,
+      y: 26,
+      z: 1,
+      kind: 'enemy',
+      hostile: true,
+      hp: 16,
+      maxHp: 16,
+      attack: 6,
+      defense: 1,
+      aggroRange: 8,
+      lootCryptos: 6,
+    },
+    {
+      id: 'sewer-rat-2',
+      name: 'Chrome-Tooth Rat',
+      description: 'A scrappy mutated rodent gnawing on fiber-optic runoff.',
+      glyph: 'r',
+      fg: { r: 195, g: 172, b: 96 },
+      x: 52,
+      y: 26,
+      z: 1,
+      kind: 'enemy',
+      hostile: true,
+      hp: 16,
+      maxHp: 16,
+      attack: 6,
+      defense: 1,
+      aggroRange: 8,
+      lootCryptos: 6,
+    },
+    {
+      id: 'sewer-slime-1',
+      name: 'Toxic Sludge Slime',
+      description: 'A bubbling mass of translucent green chemical waste oozing across the stone.',
+      glyph: 's',
+      fg: { r: 112, g: 248, b: 86 },
+      x: 28,
+      y: 33,
+      z: 1,
+      kind: 'enemy',
+      hostile: true,
+      hp: 26,
+      maxHp: 26,
+      attack: 8,
+      defense: 2,
+      aggroRange: 7,
+      lootCryptos: 12,
+    },
+    {
+      id: 'sewer-slime-2',
+      name: 'Toxic Sludge Slime',
+      description: 'A caustic blob of industrial runoff pulsing with bioluminescent bubbles.',
+      glyph: 's',
+      fg: { r: 112, g: 248, b: 86 },
+      x: 15,
+      y: 42,
+      z: 1,
+      kind: 'enemy',
+      hostile: true,
+      hp: 26,
+      maxHp: 26,
+      attack: 8,
+      defense: 2,
+      aggroRange: 7,
+      lootCryptos: 12,
+    },
+    {
+      id: 'sewer-scav-1',
+      name: 'Sewer Scavenger',
+      description: 'A gas-masked undercity hermit swinging a heavy pipe wrench.',
+      glyph: 'v',
+      fg: { r: 228, g: 148, b: 78 },
+      x: 49,
+      y: 31,
+      z: 1,
+      kind: 'enemy',
+      hostile: true,
+      hp: 30,
+      maxHp: 30,
+      attack: 9,
+      defense: 3,
+      aggroRange: 9,
+      lootCryptos: 16,
+    },
+    {
+      id: 'sewer-gator-1',
+      name: 'Bloat-Gator',
+      description: 'A pale, blind cyber-alligator with glowing dorsal vents stalking the canal.',
+      glyph: 'G',
+      fg: { r: 78, g: 215, b: 124 },
+      x: 72,
+      y: 35,
+      z: 1,
+      kind: 'enemy',
+      hostile: true,
+      hp: 42,
+      maxHp: 42,
+      attack: 12,
+      defense: 4,
+      aggroRange: 9,
+      lootCryptos: 24,
+    },
+    {
+      id: 'sewer-gator-2',
+      name: 'Bloat-Gator',
+      description: 'An armored sump reptile lurking near the east pumping chamber.',
+      glyph: 'G',
+      fg: { r: 78, g: 215, b: 124 },
+      x: 84,
+      y: 33,
+      z: 1,
+      kind: 'enemy',
+      hostile: true,
+      hp: 42,
+      maxHp: 42,
+      attack: 12,
+      defense: 4,
+      aggroRange: 9,
+      lootCryptos: 24,
+    }
+  );
+
+  items.push(
+    {
+      x: 18,
+      y: 28,
+      z: 1,
+      item: {
+        id: 'sewer-stim-b2',
+        name: 'Antitox Stim',
+        description: 'Military-grade chemical purge injector (+35 HP).',
+        glyph: '!',
+        fg: { r: 105, g: 255, b: 140 },
+        category: 'consumable',
+        healHp: 35,
+      },
+    },
+    {
+      x: 80,
+      y: 35,
+      z: 1,
+      item: {
+        id: 'pipe-wrench-b2',
+        name: 'Pneumatic Pipe Wrench',
+        description: 'Hydraulic salvage tool hits like a sledgehammer (+4 Attack).',
+        glyph: '/',
+        fg: { r: 225, g: 168, b: 85 },
+        category: 'weapon',
+        attackBonus: 4,
+      },
+    }
+  );
+
+  return b2[0];
+}
+
+/**
+ * Builds B3 — Abyssal Sump (z = 0):
+ * The deepest, surreal, bioluminescent layer of the sewers!
+ * Flooded caverns, glowing toxic pools, fungal corridors, and truly bizarre bio-cybernetic horrors.
+ */
+function buildAbyssalSump(
+  lights: LightSource[],
+  entities: Entity[],
+  items: WorldItem[]
+): Tile[][] {
+  const voidRock = () =>
+    makeTile('wall', ' ', { r: 14, g: 14, b: 22 }, false, true, 'Abyssal Bedrock', 'Ancient, damp sub-foundation rock.', true);
+  const cavernWall = () =>
+    makeTile('wall', '▓', { r: 86, g: 76, b: 112 }, false, true, 'Fungal Cavern Wall', 'Cracked concrete overgrown with glowing violet mycelium.', true);
+  const sumpFloor = () =>
+    makeTile('floor', '·', { r: 104, g: 118, b: 132 }, true, false, 'Sump Stone', 'Slippery moss-stained concrete deep beneath the megacity.', true);
+  const bridge = () =>
+    makeTile('carpet', '░', { r: 148, g: 128, b: 175 }, true, false, 'Bone-Pipe Walkway', 'Jury-rigged walkway over glowing abyssal sludge.', true);
+  const abyssWater = () =>
+    makeTile('water', '~', { r: 95, g: 240, b: 210 }, false, false, 'Bioluminescent Sludge', 'Eerie glowing teal-violet chemical soup humming with static.', true, { r: 14, g: 30, b: 38 });
+
+  const b3: Tile[][][] = [
+    Array.from({ length: WORLD_HEIGHT }, () => Array.from({ length: WORLD_WIDTH }, () => voidRock())),
+  ];
+
+  const carveCavern = (x1: number, y1: number, x2: number, y2: number) => {
+    for (let y = y1 - 1; y <= y2 + 1; y++) {
+      for (let x = x1 - 1; x <= x2 + 1; x++) {
+        if (b3[0][y]?.[x]?.kind === 'wall' && b3[0][y][x].glyph === ' ') {
+          setTile(b3, 0, x, y, cavernWall());
+        }
+      }
+    }
+    fillRect(b3, 0, x1, y1, x2, y2, sumpFloor);
+  };
+
+  // West Spore Cavern (around shaft 16,29)
+  carveCavern(11, 25, 23, 35);
+  fillRect(b3, 0, 14, 31, 20, 33, abyssWater);
+  setTile(b3, 0, 17, 31, bridge());
+  setTile(b3, 0, 17, 32, bridge());
+  setTile(b3, 0, 17, 33, bridge());
+
+  // Winding Tunnel West -> Central Leviathan Sanctum
+  carveCavern(23, 28, 38, 31);
+  carveCavern(36, 30, 44, 39);
+
+  // Central Abyssal Sanctum (around shaft 52,37) — massive flooded cavern with island!
+  carveCavern(43, 28, 63, 44);
+  fillRect(b3, 0, 46, 31, 60, 41, abyssWater);
+  fillRect(b3, 0, 49, 34, 57, 38, sumpFloor);
+  for (let x = 46; x <= 48; x++) setTile(b3, 0, x, 36, bridge());
+  for (let x = 58; x <= 60; x++) setTile(b3, 0, x, 36, bridge());
+  for (let y = 31; y <= 33; y++) setTile(b3, 0, 53, y, bridge());
+  for (let y = 39; y <= 41; y++) setTile(b3, 0, 53, y, bridge());
+
+  // Winding Tunnel Central -> East Bio-Vat Chamber (around shaft 82,30)
+  carveCavern(63, 34, 76, 37);
+  carveCavern(74, 26, 87, 38);
+  fillRect(b3, 0, 77, 32, 84, 35, abyssWater);
+  setTile(b3, 0, 80, 32, bridge());
+  setTile(b3, 0, 80, 33, bridge());
+  setTile(b3, 0, 80, 34, bridge());
+  setTile(b3, 0, 80, 35, bridge());
+
+  // 3 Ladders UP back to B2 — Upper Sewers (z = 1)
+  const upShafts: Array<[number, number]> = [
+    [16, 29],
+    [52, 37],
+    [82, 30],
+  ];
+  for (const [sx, sy] of upShafts) {
+    setTile(
+      b3,
+      0,
+      sx,
+      sy,
+      stairsUpTile(1, 'Drain Shaft Ladder (Up to B2)', 'Slimy iron ladder climbing back up to the Upper Sewers. Press < or E.')
+    );
+  }
+
+  // Surreal bioluminescent fungal & chemical lighting across B3
+  lights.push(
+    { x: 16, y: 29, z: 0, radius: 7.5, intensity: 0.85, color: { r: 225, g: 95, b: 255 }, flicker: true },
+    { x: 31, y: 30, z: 0, radius: 6.5, intensity: 0.72, color: { r: 95, g: 245, b: 215 } },
+    { x: 53, y: 36, z: 0, radius: 10.0, intensity: 0.95, color: { r: 255, g: 75, b: 185 }, flicker: true },
+    { x: 46, y: 31, z: 0, radius: 6.5, intensity: 0.78, color: { r: 85, g: 245, b: 225 } },
+    { x: 60, y: 41, z: 0, radius: 6.5, intensity: 0.78, color: { r: 85, g: 245, b: 225 } },
+    { x: 70, y: 35, z: 0, radius: 6.0, intensity: 0.7, color: { r: 195, g: 110, b: 255 } },
+    { x: 82, y: 30, z: 0, radius: 7.5, intensity: 0.85, color: { r: 95, g: 245, b: 210 } }
+  );
+
+  // Tier 2 Bizarre, Surreal Abyssal Creatures!
+  entities.push(
+    {
+      id: 'abyss-leech-1',
+      name: 'Wire-Leech Swarm',
+      description: 'A writhing knot of copper-veined leeches sparking with stolen grid voltage.',
+      glyph: 'w',
+      fg: { r: 145, g: 205, b: 255 },
+      x: 20,
+      y: 28,
+      z: 0,
+      kind: 'enemy',
+      hostile: true,
+      hp: 32,
+      maxHp: 32,
+      attack: 11,
+      defense: 2,
+      aggroRange: 9,
+      lootCryptos: 20,
+    },
+    {
+      id: 'abyss-spore-1',
+      name: 'Spore-Walker',
+      description: 'A tall, faceless humanoid husk pulsing with neon-pink bioluminescent mycelium.',
+      glyph: 'f',
+      fg: { r: 238, g: 98, b: 255 },
+      x: 33,
+      y: 29,
+      z: 0,
+      kind: 'enemy',
+      hostile: true,
+      hp: 44,
+      maxHp: 44,
+      attack: 13,
+      defense: 4,
+      aggroRange: 9,
+      lootCryptos: 28,
+    },
+    {
+      id: 'abyss-chimera-1',
+      name: 'Glass-Eyed Chimera',
+      description: 'A six-limbed vat-grown abomination with mismatched surveillance lenses stitched into its skull.',
+      glyph: 'C',
+      fg: { r: 120, g: 255, b: 230 },
+      x: 78,
+      y: 29,
+      z: 0,
+      kind: 'enemy',
+      hostile: true,
+      hp: 54,
+      maxHp: 54,
+      attack: 15,
+      defense: 5,
+      aggroRange: 10,
+      lootCryptos: 38,
+    },
+    {
+      id: 'abyss-spore-2',
+      name: 'Spore-Walker',
+      description: 'A whispering fungal stalker trailing clouds of glowing magenta dust.',
+      glyph: 'f',
+      fg: { r: 238, g: 98, b: 255 },
+      x: 68,
+      y: 35,
+      z: 0,
+      kind: 'enemy',
+      hostile: true,
+      hp: 44,
+      maxHp: 44,
+      attack: 13,
+      defense: 4,
+      aggroRange: 9,
+      lootCryptos: 28,
+    },
+    {
+      id: 'abyss-leviathan',
+      name: 'The Sump Leviathan',
+      description: 'A bizarre, ancient mass of tangled fiber-optics, pale bone, and dozens of glowing crimson eyes.',
+      glyph: '&',
+      fg: { r: 255, g: 58, b: 168 },
+      x: 54,
+      y: 36,
+      z: 0,
+      kind: 'enemy',
+      hostile: true,
+      hp: 80,
+      maxHp: 80,
+      attack: 17,
+      defense: 6,
+      aggroRange: 10,
+      lootCryptos: 75,
+    }
+  );
+
+  items.push(
+    {
+      x: 56,
+      y: 35,
+      z: 0,
+      item: {
+        id: 'void-monoblade',
+        name: 'Void-Edge Monoblade',
+        description: 'An experimental black-chrome blade humming with abyssal resonance (+9 Attack).',
+        glyph: '/',
+        fg: { r: 255, g: 85, b: 215 },
+        category: 'weapon',
+        attackBonus: 9,
+      },
+    },
+    {
+      x: 84,
+      y: 28,
+      z: 0,
+      item: {
+        id: 'biomesh-exosuit',
+        name: 'Bio-Mesh Exosuit',
+        description: 'Self-sealing vat-grown armor weave recovered from the deep sump (+7 Defense).',
+        glyph: '[',
+        fg: { r: 110, g: 255, b: 225 },
+        category: 'armor',
+        defenseBonus: 7,
+      },
+    },
+    {
+      x: 13,
+      y: 27,
+      z: 0,
+      item: {
+        id: 'abyss-nano-heal',
+        name: 'Abyssal Nano-Vial',
+        description: 'Glowing bio-luminescent restorative serum (+60 HP).',
+        glyph: '!',
+        fg: { r: 120, g: 255, b: 235 },
+        category: 'consumable',
+        healHp: 60,
+      },
+    }
+  );
+
+  return b3[0];
+}
+
 export function createWorld(): WorldData {
-  // Build surface & upper floors (0..3), then prepend B1 Underground Metro (z = 0) and shift surface z += 1!
+  // Build surface & upper floors (0..3), then prepend B3 (z=0), B2 (z=1), B1 Metro (z=2) and shift surface z += 3!
   const tiles: Tile[][][] = [];
-    for (let z = 0; z < WORLD_LEVELS - 1; z++) {
+    for (let z = 0; z < 4; z++) {
       const level: Tile[][] = [];
       for (let y = 0; y < WORLD_HEIGHT; y++) {
         const row: Tile[] = [];
@@ -1832,20 +2336,54 @@ export function createWorld(): WorldData {
       },
     ];
 
-    // Shift all surface/upper-floor coordinates up by +1 so z = 0 is B1 Underground Metro
-    for (const l of lights) l.z += 1;
-    for (const e of entities) e.z += 1;
-    for (const v of vehicles) v.z += 1;
-    for (const it of items) it.z += 1;
+    // Place 5 Street Manhole Covers (Kanaldeckel) on GF (currently tiles[0] before +3 shift)
+    // Each leads straight down to B2 — Upper Sewers (z = 1)!
+    const streetManholes: Array<[number, number]> = [
+      [7, 20],  // West Service Alley behind Capsule Hotel
+      [52, 22], // Ripperdoc / Arcade Back-Alley
+      [15, 49], // Night-Market Bazaar
+      [58, 51], // South Sprawl Alley
+      [89, 17], // Kowloon Inner Courtyard
+    ];
+    for (const [mx, my] of streetManholes) {
+      setTile(tiles, 0, mx, my, manholeTile(1));
+    }
 
-    const b1Tiles = buildSubwayStation(lights, entities, vehicles, items);
-    tiles.unshift(b1Tiles);
+    // Shift all surface/upper-floor coordinates up by +3 so:
+    // z=0: B3 Abyssal Sump, z=1: B2 Upper Sewers, z=2: B1 Metro, z=3: GF Street, z=4: 1F, z=5: 2F, z=6: 3F Roof
+    for (const l of lights) l.z += 3;
+    for (const e of entities) e.z += 3;
+    for (const v of vehicles) v.z += 3;
+    for (const it of items) it.z += 3;
+
+    // Build B1 Metro (authored at z=0 -> shift to z=2)
+    const b1Lights: LightSource[] = [];
+    const b1Entities: Entity[] = [];
+    const b1Vehicles: Vehicle[] = [];
+    const b1Items: WorldItem[] = [];
+    const b1Tiles = buildSubwayStation(b1Lights, b1Entities, b1Vehicles, b1Items);
+    for (const l of b1Lights) l.z = 2;
+    for (const e of b1Entities) e.z = 2;
+    for (const v of b1Vehicles) v.z = 2;
+    for (const it of b1Items) it.z = 2;
+    lights.push(...b1Lights);
+    entities.push(...b1Entities);
+    vehicles.push(...b1Vehicles);
+    items.push(...b1Items);
+
+    // Build B2 Upper Sewers (z=1) and B3 Abyssal Sump (z=0)
+    const b2Tiles = buildUpperSewers(lights, entities, items);
+    const b3Tiles = buildAbyssalSump(lights, entities, items);
+
+    tiles.unshift(b3Tiles, b2Tiles, b1Tiles);
 
     return {
       width: WORLD_WIDTH,
       height: WORLD_HEIGHT,
       levels: WORLD_LEVELS,
       levelNames: [
+        'B3 — Abyssal Sump',
+        'B2 — Upper Sewers',
         'B1 — Undercity Metro',
         'GF — Street & Alleys',
         '1F — Upper Walkways',
