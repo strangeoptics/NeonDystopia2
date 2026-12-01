@@ -410,7 +410,7 @@ export class NeonDystopiaGame {
     this.updateSimulation(dt);
     const bounds = this.renderer.updateCamera(this.player.x, this.player.y, this.world);
     this.lightMap = computeLighting(this.world, this.elapsedSec, bounds);
-    this.renderer.render(this.world, this.lightMap, this.player.z, this.hoverTile);
+    this.renderer.render(this.world, this.lightMap, this.player.z, this.hoverTile, this.elapsedSec);
 
     if (this.hoverTile) {
       const info = this.renderer.inspectCell(

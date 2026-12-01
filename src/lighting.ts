@@ -78,24 +78,68 @@ export function computeLighting(
     map.push(plane);
   }
 
-  // Gather static lights + dynamic vehicle headlights
+  // Gather static lights + dynamic vehicle lights (headlight cones, red taillights, cruiser sirens)
   const dynamicLights: LightSource[] = [...world.lights];
-  for (const car of world.vehicles) {
-    let hx = Math.round(car.x) + Math.floor(car.width / 2);
-    let hy = Math.round(car.y) + Math.floor(car.height / 2);
-    if (car.dy < 0) hy = Math.round(car.y) - 1;
-    else if (car.dy > 0) hy = Math.round(car.y) + car.height;
-    else if (car.dx < 0) hx = Math.round(car.x) - 1;
-    else if (car.dx > 0) hx = Math.round(car.x) + car.width;
+  const sirenRed = Math.floor(timeSec * 4) % 2 === 0;
 
+  for (const car of world.vehicles) {
+    const cx = Math.round(car.x) + (car.width - 1) / 2;
+    const cy = Math.round(car.y) + (car.height - 1) / 2;
+
+    // Front headlight position & rear taillight position
+    let fx = cx;
+    let fy = cy;
+    let rx = cx;
+    let ry = cy;
+
+    if (car.dy < 0) {
+      fy = Math.round(car.y);
+      ry = Math.round(car.y) + car.height - 1;
+    } else if (car.dy > 0) {
+      fy = Math.round(car.y) + car.height - 1;
+      ry = Math.round(car.y);
+    } else if (car.dx < 0) {
+      fx = Math.round(car.x);
+      rx = Math.round(car.x) + car.width - 1;
+    } else if (car.dx > 0) {
+      fx = Math.round(car.x) + car.width - 1;
+      rx = Math.round(car.x);
+    }
+
+    // 1. Directional headlight cone projecting forward onto the asphalt
     dynamicLights.push({
-      x: hx,
-      y: hy,
+      x: fx,
+      y: fy,
       z: car.z,
-      radius: 5.5,
-      intensity: 0.85,
-      color: { r: 235, g: 245, b: 255 },
+      radius: car.kind === 'bike' ? 6.5 : 8.5,
+      intensity: car.kind === 'bike' ? 1.05 : 1.15,
+      color: car.kind === 'bike' ? { r: 175, g: 245, b: 255 } : { r: 255, g: 248, b: 215 },
+      dirX: car.dx,
+      dirY: car.dy,
+      coneCos: car.kind === 'bike' ? 0.82 : 0.72,
     });
+
+    // 2. Soft red taillight shimmer behind the vehicle
+    dynamicLights.push({
+      x: rx - car.dx * 0.8,
+      y: ry - car.dy * 0.8,
+      z: car.z,
+      radius: 3.4,
+      intensity: 0.75,
+      color: { r: 255, g: 45, b: 55 },
+    });
+
+    // 3. Flashing red/blue siren glow for Corp-Cruisers
+    if (car.kind === 'cruiser') {
+      dynamicLights.push({
+        x: cx,
+        y: cy,
+        z: car.z,
+        radius: 6.2,
+        intensity: 0.92,
+        color: sirenRed ? { r: 255, g: 48, b: 68 } : { r: 58, g: 148, b: 255 },
+      });
+    }
   }
 
   for (const light of dynamicLights) {
@@ -125,12 +169,20 @@ export function computeLighting(
         const dist = Math.hypot(dx, dy);
         if (dist > light.radius) continue;
 
+        // Directional cone check for vehicle headlight beams
+        let coneWeight = 1.0;
+        if (light.coneCos !== undefined && (light.dirX || light.dirY) && dist > 0.6) {
+          const dot = (dx * (light.dirX ?? 0) + dy * (light.dirY ?? 0)) / dist;
+          if (dot < light.coneCos) continue;
+          coneWeight = Math.min(1.0, (dot - light.coneCos) / (1 - light.coneCos) * 1.35 + 0.15);
+        }
+
         if (dist > 1.2 && !hasLineOfSight(world, light.z, lx, ly, tx, ty)) {
           continue;
         }
 
         const norm = 1 - dist / light.radius;
-        const falloff = norm * norm * effIntensity;
+        const falloff = norm * norm * effIntensity * coneWeight;
 
         const cell = map[light.z][ty][tx];
         cell.r = Math.min(1.45, cell.r + (light.color.r / 255) * falloff * 1.15);

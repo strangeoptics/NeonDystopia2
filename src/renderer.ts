@@ -124,33 +124,161 @@ export class AsciiRenderer {
     };
   }
 
-  private getVehicleGlyph(vehicle: Vehicle, localX: number, localY: number): { glyph: string; color: RGB; emissive?: boolean } {
-    if (vehicle.dy !== 0) {
-      // Vertical vehicle (3x5)
-      const isFront = vehicle.dy < 0 ? localY === 0 : localY === vehicle.height - 1;
-      const isWindshield = vehicle.dy < 0 ? localY === 1 : localY === vehicle.height - 2;
-      const isRearGlass = vehicle.dy < 0 ? localY === vehicle.height - 2 : localY === 1;
+  private getVehicleCell(
+    vehicle: Vehicle,
+    localX: number,
+    localY: number,
+    timeSec: number
+  ): { glyph: string; color: RGB; bg?: RGB; emissive?: boolean } {
+    const C_HEADLIGHT: RGB = { r: 255, g: 248, b: 185 };
+    const C_TAILLIGHT: RGB = { r: 255, g: 56, b: 64 };
+    const C_SIREN_RED: RGB = { r: 255, g: 48, b: 68 };
+    const C_SIREN_BLUE: RGB = { r: 62, g: 158, b: 255 };
+    const sirenRed = Math.floor(timeSec * 4) % 2 === 0;
+    const isVert = vehicle.dy !== 0;
 
-      if (isWindshield || isRearGlass) {
-        return { glyph: '▓', color: vehicle.glassColor };
+    // 1. Cyber-Bike (1x3 vertical or 3x1 horizontal)
+    if (vehicle.kind === 'bike') {
+      if (isVert) {
+        const isFront = vehicle.dy < 0 ? localY === 0 : localY === vehicle.height - 1;
+        const isRear = vehicle.dy < 0 ? localY === vehicle.height - 1 : localY === 0;
+        if (isFront) {
+          return { glyph: vehicle.dy < 0 ? '▲' : '▼', color: { r: 175, g: 248, b: 255 }, emissive: true };
+        }
+        if (isRear) {
+          return { glyph: '▪', color: C_TAILLIGHT, emissive: true };
+        }
+        return { glyph: '║', color: vehicle.bodyColor, bg: vehicle.chassisBg, emissive: true };
+      } else {
+        const isFront = vehicle.dx < 0 ? localX === 0 : localX === vehicle.width - 1;
+        const isRear = vehicle.dx < 0 ? localX === vehicle.width - 1 : localX === 0;
+        if (isFront) {
+          return { glyph: vehicle.dx < 0 ? '◄' : '►', color: { r: 175, g: 248, b: 255 }, emissive: true };
+        }
+        if (isRear) {
+          return { glyph: '▪', color: C_TAILLIGHT, emissive: true };
+        }
+        return { glyph: '═', color: vehicle.bodyColor, bg: vehicle.chassisBg, emissive: true };
       }
-      if (isFront && (localX === 0 || localX === vehicle.width - 1)) {
-        return { glyph: '█', color: vehicle.trimColor, emissive: true };
+    }
+
+    // 2. Heavy Cargo Truck (3x7 vertical or 7x3 horizontal)
+    if (vehicle.kind === 'truck') {
+      if (isVert) {
+        // Normalize y from front (0) to rear (height - 1)
+        const fy = vehicle.dy < 0 ? localY : vehicle.height - 1 - localY;
+        const isEdge = localX === 0 || localX === vehicle.width - 1;
+        if (fy === 0) {
+          if (isEdge) return { glyph: 'o', color: C_HEADLIGHT, bg: vehicle.chassisBg, emissive: true };
+          return { glyph: vehicle.dy < 0 ? '▀' : '▄', color: vehicle.bodyColor, bg: vehicle.chassisBg };
+        }
+        if (fy === 1) {
+          return isEdge
+            ? { glyph: '║', color: vehicle.bodyColor, bg: vehicle.chassisBg }
+            : { glyph: '▓', color: vehicle.glassColor, bg: vehicle.chassisBg };
+        }
+        if (fy === 2) {
+          return isEdge
+            ? { glyph: localX === 0 ? '╠' : '╣', color: vehicle.trimColor, bg: vehicle.chassisBg }
+            : { glyph: '═', color: vehicle.trimColor, bg: vehicle.chassisBg };
+        }
+        if (fy === vehicle.height - 1) {
+          if (isEdge) return { glyph: '▪', color: C_TAILLIGHT, bg: vehicle.chassisBg, emissive: true };
+          return { glyph: vehicle.dy < 0 ? '▄' : '▀', color: vehicle.bodyColor, bg: vehicle.chassisBg };
+        }
+        // Armored cargo container ribs
+        return isEdge
+          ? { glyph: '║', color: vehicle.bodyColor, bg: vehicle.chassisBg }
+          : { glyph: fy % 2 === 1 ? '╬' : '▒', color: vehicle.trimColor, bg: vehicle.chassisBg };
+      } else {
+        // Normalize x from front (0) to rear (width - 1)
+        const fx = vehicle.dx < 0 ? localX : vehicle.width - 1 - localX;
+        const isEdge = localY === 0 || localY === vehicle.height - 1;
+        if (fx === 0) {
+          if (isEdge) return { glyph: 'o', color: C_HEADLIGHT, bg: vehicle.chassisBg, emissive: true };
+          return { glyph: '█', color: vehicle.bodyColor, bg: vehicle.chassisBg };
+        }
+        if (fx === 1) {
+          return isEdge
+            ? { glyph: '═', color: vehicle.bodyColor, bg: vehicle.chassisBg }
+            : { glyph: '▓', color: vehicle.glassColor, bg: vehicle.chassisBg };
+        }
+        if (fx === 2) {
+          return isEdge
+            ? { glyph: localY === 0 ? '╦' : '╩', color: vehicle.trimColor, bg: vehicle.chassisBg }
+            : { glyph: '║', color: vehicle.trimColor, bg: vehicle.chassisBg };
+        }
+        if (fx === vehicle.width - 1) {
+          if (isEdge) return { glyph: '▪', color: C_TAILLIGHT, bg: vehicle.chassisBg, emissive: true };
+          return { glyph: '║', color: vehicle.bodyColor, bg: vehicle.chassisBg };
+        }
+        return isEdge
+          ? { glyph: '═', color: vehicle.bodyColor, bg: vehicle.chassisBg }
+          : { glyph: fx % 2 === 1 ? '╬' : '▒', color: vehicle.trimColor, bg: vehicle.chassisBg };
       }
-      return { glyph: '█', color: vehicle.bodyColor };
+    }
+
+    // 3. Taxi / Autonomous Sedan & Corp-Cruiser (3x5 vertical or 5x3 horizontal)
+    if (isVert) {
+      const fy = vehicle.dy < 0 ? localY : vehicle.height - 1 - localY;
+      const isLeft = localX === 0;
+      const isRight = localX === vehicle.width - 1;
+      const isEdge = isLeft || isRight;
+
+      if (fy === 0) {
+        if (isEdge) return { glyph: 'o', color: C_HEADLIGHT, bg: vehicle.chassisBg, emissive: true };
+        return { glyph: vehicle.dy < 0 ? '▀' : '▄', color: vehicle.bodyColor, bg: vehicle.chassisBg };
+      }
+      if (fy === 1) {
+        return isEdge
+          ? { glyph: '║', color: vehicle.bodyColor, bg: vehicle.chassisBg }
+          : { glyph: '▓', color: vehicle.glassColor, bg: vehicle.chassisBg };
+      }
+      if (fy === 2) {
+        if (isEdge) return { glyph: '║', color: vehicle.bodyColor, bg: vehicle.chassisBg };
+        if (vehicle.kind === 'cruiser') {
+          return { glyph: '≡', color: sirenRed ? C_SIREN_RED : C_SIREN_BLUE, bg: vehicle.chassisBg, emissive: true };
+        }
+        return { glyph: '≡', color: vehicle.trimColor, bg: vehicle.chassisBg, emissive: true };
+      }
+      if (fy === 3) {
+        return isEdge
+          ? { glyph: '║', color: vehicle.bodyColor, bg: vehicle.chassisBg }
+          : { glyph: '▒', color: vehicle.glassColor, bg: vehicle.chassisBg };
+      }
+      // Rear bumper + red taillights
+      if (isEdge) return { glyph: '▪', color: C_TAILLIGHT, bg: vehicle.chassisBg, emissive: true };
+      return { glyph: vehicle.dy < 0 ? '▄' : '▀', color: vehicle.bodyColor, bg: vehicle.chassisBg };
     } else {
-      // Horizontal vehicle (5x3)
-      const isFront = vehicle.dx < 0 ? localX === 0 : localX === vehicle.width - 1;
-      const isWindshield = vehicle.dx < 0 ? localX === 1 : localX === vehicle.width - 2;
-      const isRearGlass = vehicle.dx < 0 ? localX === vehicle.width - 2 : localX === 1;
+      const fx = vehicle.dx < 0 ? localX : vehicle.width - 1 - localX;
+      const isTop = localY === 0;
+      const isBottom = localY === vehicle.height - 1;
+      const isEdge = isTop || isBottom;
 
-      if (isWindshield || isRearGlass) {
-        return { glyph: '▓', color: vehicle.glassColor };
+      if (fx === 0) {
+        if (isEdge) return { glyph: 'o', color: C_HEADLIGHT, bg: vehicle.chassisBg, emissive: true };
+        return { glyph: vehicle.dx < 0 ? '◄' : '►', color: vehicle.bodyColor, bg: vehicle.chassisBg };
       }
-      if (isFront && (localY === 0 || localY === vehicle.height - 1)) {
-        return { glyph: '█', color: vehicle.trimColor, emissive: true };
+      if (fx === 1) {
+        return isEdge
+          ? { glyph: '─', color: vehicle.bodyColor, bg: vehicle.chassisBg }
+          : { glyph: '▓', color: vehicle.glassColor, bg: vehicle.chassisBg };
       }
-      return { glyph: '█', color: vehicle.bodyColor };
+      if (fx === 2) {
+        if (isEdge) return { glyph: '─', color: vehicle.bodyColor, bg: vehicle.chassisBg };
+        if (vehicle.kind === 'cruiser') {
+          return { glyph: '≡', color: sirenRed ? C_SIREN_RED : C_SIREN_BLUE, bg: vehicle.chassisBg, emissive: true };
+        }
+        return { glyph: '≡', color: vehicle.trimColor, bg: vehicle.chassisBg, emissive: true };
+      }
+      if (fx === 3) {
+        return isEdge
+          ? { glyph: '─', color: vehicle.bodyColor, bg: vehicle.chassisBg }
+          : { glyph: '▒', color: vehicle.glassColor, bg: vehicle.chassisBg };
+      }
+      // Rear bumper + red taillights
+      if (isEdge) return { glyph: '▪', color: C_TAILLIGHT, bg: vehicle.chassisBg, emissive: true };
+      return { glyph: '│', color: vehicle.bodyColor, bg: vehicle.chassisBg };
     }
   }
 
@@ -158,7 +286,8 @@ export class AsciiRenderer {
     world: WorldData,
     lightMap: TileLight[][][],
     viewZ: number,
-    hoverTile: { x: number; y: number } | null
+    hoverTile: { x: number; y: number } | null,
+    timeSec = 0
   ): void {
     const ctx = this.ctx;
     const totalW = this.viewCols * this.cellW;
@@ -227,7 +356,11 @@ export class AsciiRenderer {
           const vx = Math.round(car.x);
           const vy = Math.round(car.y);
           if (x >= vx && x < vx + car.width && y >= vy && y < vy + car.height) {
-            const part = this.getVehicleGlyph(car, x - vx, y - vy);
+            const part = this.getVehicleCell(car, x - vx, y - vy, timeSec);
+            if (part.bg) {
+              ctx.fillStyle = shadeColor(part.bg, light, depthDelta, false);
+              ctx.fillRect(col * this.cellW, row * this.cellH, this.cellW, this.cellH);
+            }
             ctx.fillStyle = shadeColor(part.color, light, depthDelta, Boolean(part.emissive));
             ctx.fillText(part.glyph, px, py);
             rendered = true;

@@ -47,6 +47,10 @@ export interface LightSource {
   intensity: number;
   color: RGB;
   flicker?: boolean;
+  /** Optional directional cone unit vector + min dot product (cos of half-angle) */
+  dirX?: number;
+  dirY?: number;
+  coneCos?: number;
 }
 
 export interface Entity {
@@ -65,8 +69,11 @@ export interface Entity {
   dialogue?: string[];
 }
 
+export type VehicleKind = 'taxi' | 'cruiser' | 'truck' | 'bike';
+
 export interface Vehicle {
   id: string;
+  kind: VehicleKind;
   name: string;
   description: string;
   x: number; // top-left x (float for smooth movement)
@@ -78,6 +85,7 @@ export interface Vehicle {
   dy: number; // +1 south, -1 north, 0 none
   speed: number; // tiles per second
   bodyColor: RGB;
+  chassisBg: RGB;
   glassColor: RGB;
   trimColor: RGB;
 }
