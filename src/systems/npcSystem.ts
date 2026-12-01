@@ -1,0 +1,197 @@
+import { spawnCredchip } from '../data/items';
+import { FovSystem } from '../fov';
+import { Entity, LogMessage, PlayerStats, WorldData } from '../types';
+import { TrafficSystem } from './trafficSystem';
+
+export type LogFn = (text: string, tone?: LogMessage['tone']) => void;
+
+export class NpcSystem {
+  private dialogueIndex = 0;
+
+  public talkToNpc(npc: Entity, log: LogFn): void {
+    if (npc.dialogue && npc.dialogue.length > 0) {
+      const line = npc.dialogue[this.dialogueIndex % npc.dialogue.length];
+      this.dialogueIndex++;
+      log(line, 'highlight');
+    } else {
+      log(`${npc.name} mutters something and steps aside.`);
+    }
+  }
+
+  public talkAcrossCounter(world: WorldData, player: Entity, counterName: string, log: LogFn): void {
+    const nearbySpeaker = world.entities.find(
+      (ent) => ent !== player && ent.z === player.z && ent.dialogue && Math.hypot(ent.x - player.x, ent.y - player.y) <= 3.5
+    );
+    if (nearbySpeaker) {
+      this.talkToNpc(nearbySpeaker, log);
+    } else {
+      log(`You lean against the ${counterName.toLowerCase()}.`);
+    }
+  }
+
+  public attackEnemy(world: WorldData, enemy: Entity, stats: PlayerStats, log: LogFn): void {
+    const enemyDef = enemy.defense ?? 0;
+    const variance = Math.floor(Math.random() * 4) - 1; // -1..+2
+    const isCrit = Math.random() < 0.15;
+    let dmg = Math.max(1, stats.attack - enemyDef + variance);
+    if (isCrit) dmg = Math.round(dmg * 1.4);
+
+    enemy.hp = Math.max(0, (enemy.hp ?? 10) - dmg);
+    enemy.hitFlash = 0.2;
+
+    if (enemy.hp <= 0) {
+      const idx = world.entities.indexOf(enemy);
+      if (idx !== -1) world.entities.splice(idx, 1);
+
+      const bounty = enemy.lootCryptos ?? 5;
+      world.items.push(
+        spawnCredchip(
+          bounty,
+          enemy.x,
+          enemy.y,
+          enemy.z,
+          `Credchip (${bounty} Cryptos)`,
+          `Dropped by ${enemy.name}. Worth ${bounty} Cryptos.`
+        )
+      );
+      log(
+        `${isCrit ? 'CRITICAL! ' : ''}You flatline ${enemy.name} (${dmg} dmg)! Dropped ${bounty} Cryptos.`,
+        'highlight'
+      );
+    } else {
+      log(
+        `${isCrit ? 'CRITICAL! ' : ''}You hit ${enemy.name} for ${dmg} dmg. (${enemy.hp}/${enemy.maxHp} HP)`,
+        isCrit ? 'highlight' : 'normal'
+      );
+    }
+  }
+
+  /**
+   * Executes one turn for all hostile NPCs on the player's Z-level within aggro range.
+   * Returns true if the player was flatlined (HP reached 0).
+   */
+  public runEnemyTurn(
+    world: WorldData,
+    player: Entity,
+    stats: PlayerStats,
+    fov: FovSystem,
+    traffic: TrafficSystem,
+    log: LogFn,
+    onStatsChanged: () => void
+  ): boolean {
+    for (const ent of world.entities) {
+      if (!ent.hostile || ent.z !== player.z) continue;
+      const dist = Math.hypot(player.x - ent.x, player.y - ent.y);
+      const aggro = ent.aggroRange ?? 8;
+      if (dist > aggro) continue;
+
+      const isSeen = fov.getVisibility(ent.z, ent.x, ent.y) === 2 || dist <= 2.2;
+      if (!isSeen) continue;
+
+      // Adjacent (including diagonally): attack player!
+      if (Math.max(Math.abs(player.x - ent.x), Math.abs(player.y - ent.y)) === 1) {
+        const variance = Math.floor(Math.random() * 3) - 1;
+        const dmg = Math.max(1, (ent.attack ?? 6) - stats.defense + variance);
+        stats.hp = Math.max(0, stats.hp - dmg);
+        player.hitFlash = 0.22;
+        onStatsChanged();
+
+        if (stats.hp <= 0) {
+          log(`${ent.name} hits you for ${dmg} dmg — FLATLINED! Press R to reboot at the Capsule Hotel.`, 'danger');
+          return true;
+        } else {
+          log(`${ent.name} strikes you for ${dmg} dmg! (${stats.hp}/${stats.maxHp} HP)`, 'danger');
+        }
+        continue;
+      }
+
+      // Greedy 8-directional pursuit step with diagonal corner-cutting prevention
+      const stepX = Math.sign(player.x - ent.x);
+      const stepY = Math.sign(player.y - ent.y);
+      const candidates: Array<[number, number]> = [];
+      if (stepX !== 0 && stepY !== 0) candidates.push([stepX, stepY]);
+      if (Math.abs(player.x - ent.x) >= Math.abs(player.y - ent.y)) {
+        candidates.push([stepX, 0], [0, stepY]);
+      } else {
+        candidates.push([0, stepY], [stepX, 0]);
+      }
+
+      for (const [cx, cy] of candidates) {
+        if (cx === 0 && cy === 0) continue;
+        const nx = ent.x + cx;
+        const ny = ent.y + cy;
+        if (nx < 0 || ny < 0 || nx >= world.width || ny >= world.height) continue;
+        if (cx !== 0 && cy !== 0) {
+          if (!world.tiles[ent.z][ent.y][nx].walkable && !world.tiles[ent.z][ny][ent.x].walkable) {
+            continue;
+          }
+        }
+        const tile = world.tiles[ent.z][ny][nx];
+        if (!tile.walkable) continue;
+        if (traffic.isOccupiedByVehicle(world, nx, ny, ent.z)) continue;
+        if (world.entities.some((o) => o.z === ent.z && o.x === nx && o.y === ny)) continue;
+        ent.x = nx;
+        ent.y = ny;
+        break;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Real-time ambient update: hit-flash decay, receptionist pacing, neutral citizen & drone wandering.
+   */
+  public updateAmbient(world: WorldData, traffic: TrafficSystem, dt: number): void {
+    const dirs = [
+      [0, -1],
+      [0, 1],
+      [-1, 0],
+      [1, 0],
+      [0, 0],
+    ];
+
+    for (const ent of world.entities) {
+      if (ent.hitFlash && ent.hitFlash > 0) {
+        ent.hitFlash = Math.max(0, ent.hitFlash - dt);
+      }
+      if (ent.kind === 'player' || ent.hostile) continue;
+
+      if (ent.kind === 'receptionist') {
+        ent.aiTimer = (ent.aiTimer ?? 2.5) - dt;
+        if (ent.aiTimer <= 0) {
+          ent.aiTimer = 2.2 + Math.random() * 2.5;
+          const targetY = ent.y === 13 ? 14 : 13;
+          if (world.tiles[ent.z][targetY][ent.x].walkable) {
+            ent.y = targetY;
+          }
+        }
+        continue;
+      }
+
+      // Named shopkeepers / ripperdoc remain near their station
+      if (ent.dialogue && ent.kind === 'guest') {
+        continue;
+      }
+
+      ent.aiTimer = (ent.aiTimer ?? 1.0) - dt;
+      if (ent.aiTimer > 0) continue;
+      ent.aiTimer = ent.kind === 'drone' ? 0.55 + Math.random() * 0.45 : 0.9 + Math.random() * 1.1;
+
+      const [dx, dy] = dirs[Math.floor(Math.random() * dirs.length)];
+      if (dx === 0 && dy === 0) continue;
+
+      const nx = ent.x + dx;
+      const ny = ent.y + dy;
+      if (nx < 1 || ny < 1 || nx >= world.width - 1 || ny >= world.height - 1) continue;
+
+      const tile = world.tiles[ent.z][ny][nx];
+      if (!tile.walkable) continue;
+      if (ent.kind === 'citizen' && tile.kind === 'asphalt') continue;
+      if (traffic.isOccupiedByVehicle(world, nx, ny, ent.z)) continue;
+      if (world.entities.some((o) => o.z === ent.z && o.x === nx && o.y === ny)) continue;
+
+      ent.x = nx;
+      ent.y = ny;
+    }
+  }
+}

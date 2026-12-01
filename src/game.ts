@@ -1,8 +1,11 @@
+import { createItem } from './data/items';
 import { FovSystem } from './fov';
 import { computeLighting, TileLight } from './lighting';
 import { RainSystem } from './rain';
 import { AsciiRenderer, CellInspection } from './renderer';
-import { Entity, Item, LogMessage, PlayerStats, Vehicle, WorldData } from './types';
+import { NpcSystem } from './systems/npcSystem';
+import { TrafficSystem } from './systems/trafficSystem';
+import { Entity, Item, LogMessage, PlayerStats, WorldData } from './types';
 import { createWorld, PLAYER_START_Z } from './world';
 
 export class NeonDystopiaGame {
@@ -10,6 +13,8 @@ export class NeonDystopiaGame {
   private renderer: AsciiRenderer;
   private fov: FovSystem;
   private rain: RainSystem;
+  private npcs: NpcSystem;
+  private traffic: TrafficSystem;
   private lightMap: TileLight[][][];
   private stats: PlayerStats;
   private inventory: Item[] = [];
@@ -17,7 +22,6 @@ export class NeonDystopiaGame {
   private hoverTile: { x: number; y: number } | null = null;
   private lastTime = 0;
   private elapsedSec = 0;
-  private dialogueIndex = 0;
   private currentDistrict = 'Capsule Hotel';
   private isDead = false;
 
@@ -42,6 +46,9 @@ export class NeonDystopiaGame {
     this.renderer = new AsciiRenderer(canvas);
     this.fov = new FovSystem(this.world);
     this.rain = new RainSystem();
+    this.npcs = new NpcSystem();
+    this.traffic = new TrafficSystem();
+
     this.stats = {
       hp: 100,
       maxHp: 100,
@@ -52,16 +59,7 @@ export class NeonDystopiaGame {
       cryptos: 5,
     };
 
-    this.inventory = [
-      {
-        id: 'hotel-keycard',
-        name: 'Capsule Keycard',
-        description: 'Keycard for Pod 1F-05 at the Capsule Hotel.',
-        glyph: '≡',
-        fg: { r: 92, g: 225, b: 255 },
-        category: 'keycard',
-      },
-    ];
+    this.inventory = [createItem('hotel_keycard')];
 
     this.handleResize();
     this.fov.compute(this.world, this.player.x, this.player.y, this.player.z);
@@ -70,7 +68,7 @@ export class NeonDystopiaGame {
     this.currentDistrict = this.getDistrictAt(this.player.x, this.player.y);
 
     this.addLog('You wake up. The room is depressing, tiny and sterile. You remember ... a capsule hotel.');
-    this.addLog('Press G to pick up items, 1-9 (or click) to use/equip, F to toggle FOV.', 'info');
+    this.addLog('Press G to pick up items, 1-9 (or click) to use/equip, F to toggle FOV, T for Rain.', 'info');
 
     this.bindEvents(canvas);
     this.renderStats();
@@ -144,6 +142,7 @@ export class NeonDystopiaGame {
 
   private handleKeyDown(e: KeyboardEvent): boolean {
     const key = e.key;
+    const code = e.code;
 
     if (this.isDead) {
       if (key === 'r' || key === 'R') {
@@ -153,7 +152,6 @@ export class NeonDystopiaGame {
       return false;
     }
 
-    const code = e.code;
     let dx = 0;
     let dy = 0;
 
@@ -260,16 +258,7 @@ export class NeonDystopiaGame {
     }
 
     if (tile.kind === 'counter') {
-      const nearbySpeaker = this.world.entities.find(
-        (ent) => ent !== p && ent.z === p.z && ent.dialogue && Math.hypot(ent.x - p.x, ent.y - p.y) <= 3.5
-      );
-      if (nearbySpeaker && nearbySpeaker.dialogue) {
-        const line = nearbySpeaker.dialogue[this.dialogueIndex % nearbySpeaker.dialogue.length];
-        this.dialogueIndex++;
-        this.addLog(line, 'highlight');
-        return;
-      }
-      this.addLog(`You lean against the ${tile.name.toLowerCase()}.`);
+      this.npcs.talkAcrossCounter(this.world, p, tile.name, (t, tone) => this.addLog(t, tone));
       return;
     }
 
@@ -281,21 +270,15 @@ export class NeonDystopiaGame {
     const blocker = this.world.entities.find((ent) => ent !== p && ent.z === p.z && ent.x === nx && ent.y === ny);
     if (blocker) {
       if (blocker.hostile) {
-        this.attackEnemy(blocker);
+        this.npcs.attackEnemy(this.world, blocker, this.stats, (t, tone) => this.addLog(t, tone));
         this.runEnemyTurn();
         return;
       }
-      if (blocker.dialogue && blocker.dialogue.length > 0) {
-        const line = blocker.dialogue[this.dialogueIndex % blocker.dialogue.length];
-        this.dialogueIndex++;
-        this.addLog(line, 'highlight');
-      } else {
-        this.addLog(`${blocker.name} mutters something and steps aside.`);
-      }
+      this.npcs.talkToNpc(blocker, (t, tone) => this.addLog(t, tone));
       return;
     }
 
-    const hitCar = this.isOccupiedByVehicle(nx, ny, p.z);
+    const hitCar = this.traffic.isOccupiedByVehicle(this.world, nx, ny, p.z);
     if (hitCar) {
       this.addLog(`Watch out! A ${hitCar.name} is rushing past!`, 'highlight');
       return;
@@ -334,108 +317,19 @@ export class NeonDystopiaGame {
     this.runEnemyTurn();
   }
 
-  private attackEnemy(enemy: Entity): void {
-    const enemyDef = enemy.defense ?? 0;
-    const variance = Math.floor(Math.random() * 4) - 1; // -1..+2
-    const isCrit = Math.random() < 0.15;
-    let dmg = Math.max(1, this.stats.attack - enemyDef + variance);
-    if (isCrit) dmg = Math.round(dmg * 1.4);
-
-    enemy.hp = Math.max(0, (enemy.hp ?? 10) - dmg);
-    enemy.hitFlash = 0.2;
-
-    if (enemy.hp <= 0) {
-      const idx = this.world.entities.indexOf(enemy);
-      if (idx !== -1) this.world.entities.splice(idx, 1);
-
-      const bounty = enemy.lootCryptos ?? 5;
-      this.world.items.push({
-        x: enemy.x,
-        y: enemy.y,
-        z: enemy.z,
-        item: {
-          id: `loot-${enemy.id}-${Date.now()}`,
-          name: `Credchip (${bounty} Cryptos)`,
-          description: `Dropped by ${enemy.name}. Worth ${bounty} Cryptos.`,
-          glyph: '$',
-          fg: { r: 255, g: 220, b: 64 },
-          category: 'currency',
-          cryptoValue: bounty,
-        },
-      });
-      this.addLog(
-        `${isCrit ? 'CRITICAL! ' : ''}You flatline ${enemy.name} (${dmg} dmg)! Dropped ${bounty} Cryptos.`,
-        'highlight'
-      );
-    } else {
-      this.addLog(
-        `${isCrit ? 'CRITICAL! ' : ''}You hit ${enemy.name} for ${dmg} dmg. (${enemy.hp}/${enemy.maxHp} HP)`,
-        isCrit ? 'highlight' : 'normal'
-      );
-    }
-  }
-
   private runEnemyTurn(): void {
     if (this.isDead) return;
-    const p = this.player;
-
-    for (const ent of this.world.entities) {
-      if (!ent.hostile || ent.z !== p.z) continue;
-      const dist = Math.hypot(p.x - ent.x, p.y - ent.y);
-      const aggro = ent.aggroRange ?? 8;
-      if (dist > aggro) continue;
-
-      // Require player to be visible to enemy (using FOV symmetry or close proximity)
-      const isSeen = this.fov.getVisibility(ent.z, ent.x, ent.y) === 2 || dist <= 2.2;
-      if (!isSeen) continue;
-
-      // Adjacent (including diagonally): attack player!
-      if (Math.max(Math.abs(p.x - ent.x), Math.abs(p.y - ent.y)) === 1) {
-        const variance = Math.floor(Math.random() * 3) - 1;
-        const dmg = Math.max(1, (ent.attack ?? 6) - this.stats.defense + variance);
-        this.stats.hp = Math.max(0, this.stats.hp - dmg);
-        p.hitFlash = 0.22;
-        this.renderStats();
-
-        if (this.stats.hp <= 0) {
-          this.isDead = true;
-          this.addLog(`${ent.name} hits you for ${dmg} dmg — FLATLINED! Press R to reboot at the Capsule Hotel.`, 'danger');
-          return;
-        } else {
-          this.addLog(`${ent.name} strikes you for ${dmg} dmg! (${this.stats.hp}/${this.stats.maxHp} HP)`, 'danger');
-        }
-        continue;
-      }
-
-      // Otherwise take 1 greedy step (8-directional, preventing diagonal wall-squeezing)
-      const stepX = Math.sign(p.x - ent.x);
-      const stepY = Math.sign(p.y - ent.y);
-      const candidates: Array<[number, number]> = [];
-      if (stepX !== 0 && stepY !== 0) candidates.push([stepX, stepY]);
-      if (Math.abs(p.x - ent.x) >= Math.abs(p.y - ent.y)) {
-        candidates.push([stepX, 0], [0, stepY]);
-      } else {
-        candidates.push([0, stepY], [stepX, 0]);
-      }
-
-      for (const [cx, cy] of candidates) {
-        if (cx === 0 && cy === 0) continue;
-        const nx = ent.x + cx;
-        const ny = ent.y + cy;
-        if (nx < 0 || ny < 0 || nx >= this.world.width || ny >= this.world.height) continue;
-        if (cx !== 0 && cy !== 0) {
-          if (!this.world.tiles[ent.z][ent.y][nx].walkable && !this.world.tiles[ent.z][ny][ent.x].walkable) {
-            continue;
-          }
-        }
-        const tile = this.world.tiles[ent.z][ny][nx];
-        if (!tile.walkable) continue;
-        if (this.isOccupiedByVehicle(nx, ny, ent.z)) continue;
-        if (this.world.entities.some((o) => o.z === ent.z && o.x === nx && o.y === ny)) continue;
-        ent.x = nx;
-        ent.y = ny;
-        break;
-      }
+    const flatlined = this.npcs.runEnemyTurn(
+      this.world,
+      this.player,
+      this.stats,
+      this.fov,
+      this.traffic,
+      (t, tone) => this.addLog(t, tone),
+      () => this.renderStats()
+    );
+    if (flatlined) {
+      this.isDead = true;
     }
   }
 
@@ -472,7 +366,6 @@ export class NeonDystopiaGame {
       return;
     }
 
-    // Find a walkable landing spot at or near (p.x, p.y) on targetZ
     let destX = p.x;
     let destY = p.y;
     if (!this.world.tiles[targetZ][destY][destX].walkable) {
@@ -575,7 +468,6 @@ export class NeonDystopiaGame {
         item.equipped = false;
         this.addLog(`Unequipped ${item.name}.`, 'info');
       } else {
-        // Unequip any other item in the same equipment slot
         for (const other of this.inventory) {
           if (other.category === item.category && other.equipped) {
             other.equipped = false;
@@ -604,136 +496,15 @@ export class NeonDystopiaGame {
     this.addLog(`Dropped ${item.name}.`, 'info');
   }
 
-  private isOccupiedByVehicle(x: number, y: number, z: number): Vehicle | undefined {
-    return this.world.vehicles.find((v) => {
-      if (v.z !== z) return false;
-      const vx = Math.round(v.x);
-      const vy = Math.round(v.y);
-      return x >= vx && x < vx + v.width && y >= vy && y < vy + v.height;
-    });
-  }
-
-  private rectsOverlap(
-    ax: number,
-    ay: number,
-    aw: number,
-    ah: number,
-    bx: number,
-    by: number,
-    bw: number,
-    bh: number
-  ): boolean {
-    return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
-  }
-
-  private updateSimulation(dt: number): void {
-    const p = this.player;
-
-    // 1. Move vehicles (both vertical on Main Ave and horizontal on Cross-Street)
-    for (const car of this.world.vehicles) {
-      const nextX = car.x + car.dx * car.speed * dt;
-      const nextY = car.y + car.dy * car.speed * dt;
-
-      // Check player safety margin in front of car
-      const padX = car.dx !== 0 ? 1.4 : 0.2;
-      const padY = car.dy !== 0 ? 1.4 : 0.2;
-      const playerBlocking =
-        p.z === car.z &&
-        this.rectsOverlap(nextX - padX, nextY - padY, car.width + padX * 2, car.height + padY * 2, p.x, p.y, 1, 1);
-
-      // Yield to other vehicles at the crossroads
-      let vehicleBlocking = false;
-      for (const other of this.world.vehicles) {
-        if (other === car || other.z !== car.z) continue;
-        if (
-          this.rectsOverlap(
-            nextX - 1.0,
-            nextY - 1.0,
-            car.width + 2.0,
-            car.height + 2.0,
-            other.x,
-            other.y,
-            other.width,
-            other.height
-          )
-        ) {
-          vehicleBlocking = true;
-          break;
-        }
-      }
-
-      if (!playerBlocking && !vehicleBlocking) {
-        car.x = nextX;
-        car.y = nextY;
-
-        if (car.dy < 0 && car.y < -car.height - 2) car.y = this.world.height + 2;
-        else if (car.dy > 0 && car.y > this.world.height + 2) car.y = -car.height - 2;
-
-        if (car.dx < 0 && car.x < -car.width - 2) car.x = this.world.width + 2;
-        else if (car.dx > 0 && car.x > this.world.width + 2) car.x = -car.width - 2;
-      }
-    }
-
-    // 2. Ambient NPC movement
-    const dirs = [
-      [0, -1],
-      [0, 1],
-      [-1, 0],
-      [1, 0],
-      [0, 0],
-    ];
-
-    for (const ent of this.world.entities) {
-      if (ent.hitFlash && ent.hitFlash > 0) {
-        ent.hitFlash = Math.max(0, ent.hitFlash - dt);
-      }
-      if (ent.kind === 'player' || ent.hostile) continue;
-      if (ent.kind === 'receptionist') {
-        ent.aiTimer = (ent.aiTimer ?? 2.5) - dt;
-        if (ent.aiTimer <= 0) {
-          ent.aiTimer = 2.2 + Math.random() * 2.5;
-          const targetY = ent.y === 13 ? 14 : 13;
-          if (this.world.tiles[ent.z][targetY][ent.x].walkable) {
-            ent.y = targetY;
-          }
-        }
-        continue;
-      }
-      if (ent.dialogue && ent.kind === 'guest') {
-        // Keep named shopkeepers / ripperdoc near their station
-        continue;
-      }
-
-      ent.aiTimer = (ent.aiTimer ?? 1.0) - dt;
-      if (ent.aiTimer > 0) continue;
-      ent.aiTimer = ent.kind === 'drone' ? 0.55 + Math.random() * 0.45 : 0.9 + Math.random() * 1.1;
-
-      const [dx, dy] = dirs[Math.floor(Math.random() * dirs.length)];
-      if (dx === 0 && dy === 0) continue;
-
-      const nx = ent.x + dx;
-      const ny = ent.y + dy;
-      if (nx < 1 || ny < 1 || nx >= this.world.width - 1 || ny >= this.world.height - 1) continue;
-
-      const tile = this.world.tiles[ent.z][ny][nx];
-      if (!tile.walkable) continue;
-      if (ent.kind === 'citizen' && tile.kind === 'asphalt') continue;
-      if (this.isOccupiedByVehicle(nx, ny, ent.z)) continue;
-      const occupied = this.world.entities.some((o) => o.z === ent.z && o.x === nx && o.y === ny);
-      if (occupied) continue;
-
-      ent.x = nx;
-      ent.y = ny;
-    }
-  }
-
   private loop(timestamp: number): void {
     if (this.lastTime === 0) this.lastTime = timestamp;
     const dt = Math.min(0.1, (timestamp - this.lastTime) / 1000);
     this.lastTime = timestamp;
     this.elapsedSec += dt;
 
-    this.updateSimulation(dt);
+    this.traffic.update(this.world, this.player, dt);
+    this.npcs.updateAmbient(this.world, this.traffic, dt);
+
     const bounds = this.renderer.updateCamera(this.player.x, this.player.y, this.world);
     const vp = this.renderer.getViewportSize();
     this.rain.update(dt, vp.camX, vp.camY);

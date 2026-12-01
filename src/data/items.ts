@@ -1,0 +1,196 @@
+import { Item, WorldItem } from '../types';
+
+export type ItemTemplateId =
+  | 'hotel_keycard'
+  | 'neon_trenchcoat'
+  | 'synth_stim'
+  | 'antitox_stim'
+  | 'street_stimpack'
+  | 'med_injector'
+  | 'abyss_nano_vial'
+  | 'ramen_bowl'
+  | 'shock_baton'
+  | 'pipe_wrench'
+  | 'monowire_blade'
+  | 'thermal_katana'
+  | 'void_monoblade'
+  | 'subdermal_kevlar'
+  | 'biomesh_exosuit'
+  | 'corp_shard';
+
+type ItemBlueprint = Omit<Item, 'id'>;
+
+export const ITEM_TEMPLATES: Record<ItemTemplateId, ItemBlueprint> = {
+  hotel_keycard: {
+    name: 'Capsule Keycard',
+    description: 'Keycard for Pod 1F-05 at the Capsule Hotel.',
+    glyph: '≡',
+    fg: { r: 92, g: 225, b: 255 },
+    category: 'keycard',
+  },
+  neon_trenchcoat: {
+    name: 'Neon Trenchcoat',
+    description: 'Rainproof synthetic trenchcoat with light kevlar lining (+2 Defense).',
+    glyph: '[',
+    fg: { r: 195, g: 130, b: 255 },
+    category: 'armor',
+    defenseBonus: 2,
+  },
+  subdermal_kevlar: {
+    name: 'Subdermal Kevlar',
+    description: 'Military-grade ballistic weave vest (+4 Defense).',
+    glyph: '[',
+    fg: { r: 110, g: 185, b: 255 },
+    category: 'armor',
+    defenseBonus: 4,
+  },
+  biomesh_exosuit: {
+    name: 'Bio-Mesh Exosuit',
+    description: 'Self-sealing vat-grown armor weave recovered from the deep sump (+7 Defense).',
+    glyph: '[',
+    fg: { r: 110, g: 255, b: 225 },
+    category: 'armor',
+    defenseBonus: 7,
+  },
+  synth_stim: {
+    name: 'Synth-Stim',
+    description: 'Disposable auto-injector of street adrenaline (+25 HP).',
+    glyph: '!',
+    fg: { r: 88, g: 245, b: 120 },
+    category: 'consumable',
+    healHp: 25,
+  },
+  antitox_stim: {
+    name: 'Antitox Stim',
+    description: 'Military-grade chemical purge injector (+35 HP).',
+    glyph: '!',
+    fg: { r: 105, g: 255, b: 140 },
+    category: 'consumable',
+    healHp: 35,
+  },
+  street_stimpack: {
+    name: 'Street Stimpack',
+    description: 'Unlabeled night-market booster vial (+35 HP).',
+    glyph: '!',
+    fg: { r: 88, g: 245, b: 120 },
+    category: 'consumable',
+    healHp: 35,
+  },
+  med_injector: {
+    name: 'Med-Injector',
+    description: 'Clinical-grade trauma nano-gel injector (+45 HP).',
+    glyph: '!',
+    fg: { r: 80, g: 255, b: 175 },
+    category: 'consumable',
+    healHp: 45,
+  },
+  abyss_nano_vial: {
+    name: 'Abyssal Nano-Vial',
+    description: 'Glowing bio-luminescent restorative serum (+60 HP).',
+    glyph: '!',
+    fg: { r: 120, g: 255, b: 235 },
+    category: 'consumable',
+    healHp: 60,
+  },
+  ramen_bowl: {
+    name: 'Hot Ramen Bowl',
+    description: 'Steaming synthetic miso noodles with chili oil (+30 HP).',
+    glyph: '%',
+    fg: { r: 255, g: 175, b: 68 },
+    category: 'consumable',
+    healHp: 30,
+  },
+  shock_baton: {
+    name: 'Shock Baton',
+    description: 'Compact stun baton humming with static charge (+3 Attack).',
+    glyph: '/',
+    fg: { r: 92, g: 225, b: 255 },
+    category: 'weapon',
+    attackBonus: 3,
+  },
+  pipe_wrench: {
+    name: 'Pneumatic Pipe Wrench',
+    description: 'Hydraulic salvage tool hits like a sledgehammer (+4 Attack).',
+    glyph: '/',
+    fg: { r: 225, g: 168, b: 85 },
+    category: 'weapon',
+    attackBonus: 4,
+  },
+  monowire_blade: {
+    name: 'Monowire Blade',
+    description: 'Razor-sharp corporate prototype blade hidden on the rooftop (+5 Attack).',
+    glyph: '/',
+    fg: { r: 255, g: 95, b: 205 },
+    category: 'weapon',
+    attackBonus: 5,
+  },
+  thermal_katana: {
+    name: 'Thermal Katana',
+    description: 'A high-frequency heated blade stashed inside the metro substation (+6 Attack).',
+    glyph: '/',
+    fg: { r: 255, g: 120, b: 64 },
+    category: 'weapon',
+    attackBonus: 6,
+  },
+  void_monoblade: {
+    name: 'Void-Edge Monoblade',
+    description: 'An experimental black-chrome blade humming with abyssal resonance (+9 Attack).',
+    glyph: '/',
+    fg: { r: 255, g: 85, b: 215 },
+    category: 'weapon',
+    attackBonus: 9,
+  },
+  corp_shard: {
+    name: 'Corp Data Shard',
+    description: 'An encrypted Arasaka memory shard humming faintly in the courtyard.',
+    glyph: '?',
+    fg: { r: 95, g: 235, b: 255 },
+    category: 'keycard',
+  },
+};
+
+let nextItemUid = 1;
+
+export function createItem(templateId: ItemTemplateId, overrides?: Partial<Item>): Item {
+  const tpl = ITEM_TEMPLATES[templateId];
+  return {
+    id: `${templateId}-${nextItemUid++}`,
+    ...tpl,
+    fg: { ...tpl.fg },
+    ...overrides,
+  };
+}
+
+export function spawnItem(
+  templateId: ItemTemplateId,
+  x: number,
+  y: number,
+  z: number,
+  overrides?: Partial<Item>
+): WorldItem {
+  return { x, y, z, item: createItem(templateId, overrides) };
+}
+
+export function spawnCredchip(
+  amount: number,
+  x: number,
+  y: number,
+  z: number,
+  name?: string,
+  description?: string
+): WorldItem {
+  return {
+    x,
+    y,
+    z,
+    item: {
+      id: `credchip-${nextItemUid++}`,
+      name: name ?? `Credchip (${amount} Cryptos)`,
+      description: description ?? `A scratched plastic credstick worth ${amount} Cryptos.`,
+      glyph: '$',
+      fg: { r: 255, g: 220, b: 64 },
+      category: 'currency',
+      cryptoValue: amount,
+    },
+  };
+}
