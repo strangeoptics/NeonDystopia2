@@ -1,5 +1,6 @@
 import { FovSystem } from './fov';
 import { computeLighting, TileLight } from './lighting';
+import { RainSystem } from './rain';
 import { AsciiRenderer, CellInspection } from './renderer';
 import { Entity, Item, LogMessage, PlayerStats, Vehicle, WorldData } from './types';
 import { createWorld } from './world';
@@ -8,6 +9,7 @@ export class NeonDystopiaGame {
   private world: WorldData;
   private renderer: AsciiRenderer;
   private fov: FovSystem;
+  private rain: RainSystem;
   private lightMap: TileLight[][][];
   private stats: PlayerStats;
   private inventory: Item[] = [];
@@ -39,6 +41,7 @@ export class NeonDystopiaGame {
 
     this.renderer = new AsciiRenderer(canvas);
     this.fov = new FovSystem(this.world);
+    this.rain = new RainSystem();
     this.stats = {
       hp: 100,
       maxHp: 100,
@@ -130,6 +133,8 @@ export class NeonDystopiaGame {
 
   private handleResize(): void {
     this.renderer.resize(this.container, this.world.width, this.world.height);
+    const vp = this.renderer.getViewportSize();
+    this.rain.reseed(vp.cols, vp.rows);
   }
 
   private handleKeyDown(e: KeyboardEvent): boolean {
@@ -183,6 +188,11 @@ export class NeonDystopiaGame {
     } else if (key === 'f' || key === 'F') {
       this.fov.enabled = !this.fov.enabled;
       this.addLog(`Field of View ${this.fov.enabled ? 'ENABLED' : 'DISABLED (Full Map)'}.`, 'info');
+      this.renderLevelPanel();
+      return true;
+    } else if (key === 't' || key === 'T') {
+      this.rain.enabled = !this.rain.enabled;
+      this.addLog(`Neon Rain ${this.rain.enabled ? 'ENABLED' : 'DISABLED'}.`, 'info');
       this.renderLevelPanel();
       return true;
     } else if (key === ' ') {
@@ -717,8 +727,10 @@ export class NeonDystopiaGame {
 
     this.updateSimulation(dt);
     const bounds = this.renderer.updateCamera(this.player.x, this.player.y, this.world);
+    const vp = this.renderer.getViewportSize();
+    this.rain.update(dt, vp.camX, vp.camY);
     this.lightMap = computeLighting(this.world, this.elapsedSec, bounds);
-    this.renderer.render(this.world, this.lightMap, this.fov, this.player.z, this.hoverTile, this.elapsedSec);
+    this.renderer.render(this.world, this.lightMap, this.fov, this.player.z, this.hoverTile, this.elapsedSec, this.rain);
 
     if (this.hoverTile) {
       const info = this.renderer.inspectCell(
@@ -765,7 +777,7 @@ export class NeonDystopiaGame {
       <div class="key-row"><span>Move (8-dir)</span><span class="key-cap">WASD/Arrows/Num</span></div>
       <div class="key-row"><span>Stairs</span><span class="key-cap">&lt; / &gt; or E</span></div>
       <div class="key-row"><span>Pickup / Use</span><span class="key-cap">G / 1-9</span></div>
-      <div class="key-row"><span>FOV</span><span class="key-cap">F (${this.fov.enabled ? 'ON' : 'OFF'})</span></div>
+      <div class="key-row"><span>FOV / Rain</span><span class="key-cap">F(${this.fov.enabled ? 'ON' : 'OFF'}) T(${this.rain.enabled ? 'ON' : 'OFF'})</span></div>
     `;
   }
 

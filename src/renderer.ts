@@ -1,5 +1,6 @@
 import { FovSystem, Visibility } from './fov';
 import { shadeColor, TileLight, ViewportBounds } from './lighting';
+import { RainSystem } from './rain';
 import { Entity, RGB, Tile, Vehicle, WorldData, WorldItem } from './types';
 
 export interface CellInspection {
@@ -54,6 +55,10 @@ export class AsciiRenderer {
     this.canvas.height = Math.round(canvasH * dpr);
 
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  public getViewportSize(): { cols: number; rows: number; camX: number; camY: number } {
+    return { cols: this.viewCols, rows: this.viewRows, camX: this.camX, camY: this.camY };
   }
 
   public updateCamera(focusX: number, focusY: number, world: WorldData): ViewportBounds {
@@ -309,7 +314,8 @@ export class AsciiRenderer {
     fov: FovSystem,
     viewZ: number,
     hoverTile: { x: number; y: number } | null,
-    timeSec = 0
+    timeSec = 0,
+    rain?: RainSystem
   ): void {
     const ctx = this.ctx;
     const totalW = this.viewCols * this.cellW;
@@ -446,6 +452,10 @@ export class AsciiRenderer {
       }
     }
 
+    if (rain && rain.enabled) {
+      this.renderRain(world, lightMap, fov, viewZ, rain);
+    }
+
     if (hoverTile) {
       const hCol = hoverTile.x - this.camX;
       const hRow = hoverTile.y - this.camY;
@@ -455,5 +465,101 @@ export class AsciiRenderer {
         ctx.strokeRect(hCol * this.cellW + 0.5, hRow * this.cellH + 0.5, this.cellW - 1, this.cellH - 1);
       }
     }
+  }
+
+  private renderRain(
+    world: WorldData,
+    lightMap: TileLight[][][],
+    fov: FovSystem,
+    viewZ: number,
+    rain: RainSystem
+  ): void {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.lineWidth = 1;
+
+    // 1. Diagonal neon-tinted rain streaks over visible outdoor tiles
+    for (const drop of rain.drops) {
+      const col = Math.floor(drop.col);
+      const row = Math.floor(drop.row);
+      if (col < 0 || row < 0 || col >= this.viewCols || row >= this.viewRows) continue;
+
+      const wx = this.camX + col;
+      const wy = this.camY + row;
+      if (wx < 0 || wy < 0 || wx >= world.width || wy >= world.height) continue;
+
+      let foundZ = 0;
+      for (let z = viewZ; z >= 0; z--) {
+        if (world.tiles[z][wy][wx].kind !== 'empty') {
+          foundZ = z;
+          break;
+        }
+      }
+
+      const tile = world.tiles[foundZ][wy][wx];
+      // Never rain inside indoor buildings!
+      if (tile.indoor) continue;
+
+      if (fov.getVisibility(foundZ, wx, wy) !== 2) continue;
+
+      const light = lightMap[foundZ]?.[wy]?.[wx];
+      if (!light) continue;
+
+      const depthDelta = viewZ - foundZ;
+      const depthAtten = depthDelta <= 0 ? 1.0 : Math.pow(0.66, depthDelta);
+      const r = Math.min(255, Math.round(135 + light.r * 105));
+      const g = Math.min(255, Math.round(165 + light.g * 85));
+      const b = Math.min(255, Math.round(195 + light.b * 65));
+      const alpha = Math.min(0.65, drop.alpha * (0.55 + light.level * 0.55) * depthAtten);
+
+      const px = drop.col * this.cellW;
+      const py = drop.row * this.cellH;
+      const dx = -drop.length * 0.17;
+      const dy = drop.length;
+
+      ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(px + dx, py + dy);
+      ctx.stroke();
+    }
+
+    // 2. Subtle raindrop splashes on wet streets & rooftops
+    for (const s of rain.splashes) {
+      const col = s.worldX - this.camX;
+      const row = s.worldY - this.camY;
+      if (col < 0 || row < 0 || col >= this.viewCols || row >= this.viewRows) continue;
+      if (s.worldX < 0 || s.worldY < 0 || s.worldX >= world.width || s.worldY >= world.height) continue;
+
+      let foundZ = 0;
+      for (let z = viewZ; z >= 0; z--) {
+        if (world.tiles[z][s.worldY][s.worldX].kind !== 'empty') {
+          foundZ = z;
+          break;
+        }
+      }
+      const tile = world.tiles[foundZ][s.worldY][s.worldX];
+      if (tile.indoor) continue;
+      if (fov.getVisibility(foundZ, s.worldX, s.worldY) !== 2) continue;
+
+      const light = lightMap[foundZ]?.[s.worldY]?.[s.worldX];
+      if (!light) continue;
+
+      const t = s.life / s.maxLife;
+      const depthAtten = viewZ - foundZ <= 0 ? 1.0 : Math.pow(0.62, viewZ - foundZ);
+      const alpha = (1 - t) * 0.42 * depthAtten * Math.min(1.2, 0.4 + light.level);
+      const rad = 1.2 + t * 3.2;
+
+      const r = Math.min(255, Math.round(140 + light.r * 100));
+      const g = Math.min(255, Math.round(175 + light.g * 80));
+      const b = Math.min(255, Math.round(210 + light.b * 55));
+
+      ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc((col + 0.5) * this.cellW, (row + 0.6) * this.cellH, rad, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.restore();
   }
 }
