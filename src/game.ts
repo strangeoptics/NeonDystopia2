@@ -4,6 +4,7 @@ import { computeLighting, TileLight } from './lighting';
 import { RainSystem } from './rain';
 import { AsciiRenderer, CellInspection } from './renderer';
 import { NpcSystem } from './systems/npcSystem';
+import { getHunterRank, interactWithRestaurant } from './systems/restaurantSystem';
 import {
   calculateMeatValue,
   CUT_QUALITY_META,
@@ -63,6 +64,8 @@ export class NeonDystopiaGame {
       attack: 10,
       defense: 5,
       cryptos: 5,
+      reputation: 0,
+      deliveries: 0,
     };
 
     this.inventory = [createItem('hotel_keycard')];
@@ -269,6 +272,19 @@ export class NeonDystopiaGame {
     }
 
     if (tile.kind === 'counter') {
+      const nearbyChef = this.world.entities.find(
+        (ent) => ent !== p && ent.z === p.z && ent.restaurantId && Math.hypot(ent.x - p.x, ent.y - p.y) <= 3.5
+      );
+      if (nearbyChef?.restaurantId) {
+        const res = interactWithRestaurant(nearbyChef.restaurantId, this.inventory, this.stats, (t, tone) =>
+          this.addLog(t, tone)
+        );
+        if (res.soldCount > 0) {
+          this.renderStats();
+          this.renderInventory();
+        }
+        return;
+      }
       this.npcs.talkAcrossCounter(this.world, p, tile.name, (t, tone) => this.addLog(t, tone));
       return;
     }
@@ -289,6 +305,16 @@ export class NeonDystopiaGame {
           this.getEquippedWeapon()
         );
         this.runEnemyTurn();
+        return;
+      }
+      if (blocker.restaurantId) {
+        const res = interactWithRestaurant(blocker.restaurantId, this.inventory, this.stats, (t, tone) =>
+          this.addLog(t, tone)
+        );
+        if (res.soldCount > 0) {
+          this.renderStats();
+          this.renderInventory();
+        }
         return;
       }
       this.npcs.talkToNpc(blocker, (t, tone) => this.addLog(t, tone));
@@ -572,12 +598,14 @@ export class NeonDystopiaGame {
   private renderStats(): void {
     const s = this.stats;
     const hpColor = s.hp <= 30 ? 'color:#ff6868;font-weight:bold' : '';
+    const rank = getHunterRank(s.reputation);
     this.statsBody.innerHTML =
       `<span style="${hpColor}">HP: ${s.hp}/${s.maxHp}</span>\n` +
       `Attack: ${s.attack}\n` +
       `Defense: ${s.defense}\n` +
       `<div class="stat-spacer"></div>` +
-      `Cryptos: ${s.cryptos}`;
+      `Cryptos: ${s.cryptos}\n` +
+      `Rep: ${s.reputation} (${rank})`;
   }
 
   private renderLevelPanel(): void {

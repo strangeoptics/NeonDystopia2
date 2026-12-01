@@ -88,6 +88,7 @@ export interface Entity {
   aggroRange?: number;
   lootCryptos?: number;
   meatDrop?: MeatDropSpec;
+  restaurantId?: string;
   hitFlash?: number;
 }
 
@@ -147,6 +148,22 @@ export interface WorldItem {
   z: number;
 }
 
+export type RestaurantTier = 1 | 2 | 3 | 4;
+
+export interface RestaurantSpec {
+  id: string;
+  name: string;
+  tier: RestaurantTier;
+  chefName: string;
+  minReputation: number;
+  minFreshness: number;
+  minMeatTier: 1 | 2 | 3;
+  requiresCleanCut: boolean;
+  priceMultiplier: number;
+  repPerDelivery: number;
+  greeting: string;
+}
+
 export interface PlayerStats {
   hp: number;
   maxHp: number;
@@ -155,6 +172,8 @@ export interface PlayerStats {
   attack: number;
   defense: number;
   cryptos: number;
+  reputation: number;
+  deliveries: number;
 }
 
 export interface LogMessage {

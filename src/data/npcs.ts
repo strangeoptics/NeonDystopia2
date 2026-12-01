@@ -4,7 +4,10 @@ export type NpcTemplateId =
   // Friendly / Neutral NPCs
   | 'receptionist'
   | 'ripperdoc'
+  | 'gutter_chef'
   | 'ramen_chef'
+  | 'sushi_chef'
+  | 'omakase_chef'
   | 'citizen'
   | 'traffic_drone'
   | 'hotel_guest'
@@ -56,13 +59,41 @@ export const NPC_TEMPLATES: Record<NpcTemplateId, NpcBlueprint> = {
       'Ripperdoc: "You can cut upstairs to the skybridge if you want to skip the street."',
     ],
   },
+  gutter_chef: {
+    name: 'Chef Goro (Gutter-Cart)',
+    description: 'A greasy street-cart vendor frying questionable sewer cutlets over a propane burner.',
+    glyph: 'n',
+    fg: { r: 245, g: 165, b: 68 },
+    kind: 'guest',
+    restaurantId: 'gutter_cart',
+    dialogue: ['Chef Goro: "Bring me any sewer meat that ain\'t spoiled — I pay cash!"'],
+  },
   ramen_chef: {
-    name: 'Ramen Chef',
+    name: 'Ramen Chef (Neon-Ramen)',
     description: 'Stirring boiling synth-broth beneath a buzzing amber neon sign.',
     glyph: 'n',
-    fg: { r: 255, g: 185, b: 70 },
+    fg: { r: 255, g: 195, b: 78 },
     kind: 'guest',
-    dialogue: ['Ramen Chef: "Hot noodles! Best broth in Sector 4, only 2 Cryptos!"'],
+    restaurantId: 'neon_ramen',
+    dialogue: ['Ramen Chef: "Need ≥50% fresh sewer cuts for tonight\'s broth! (Req: 2 Rep)"'],
+  },
+  sushi_chef: {
+    name: 'Master Kenji (Kuro-Neko)',
+    description: 'A cyber-eyed sushi master sharpening a monomolecular yanagiba knife.',
+    glyph: 'k',
+    fg: { r: 90, g: 240, b: 255 },
+    kind: 'guest',
+    restaurantId: 'kuro_neko',
+    dialogue: ['Master Kenji: "Only clean-cut B3/B4 sashimi ≥70% fresh enters Kuro-Neko. (Req: 5 Rep)"'],
+  },
+  omakase_chef: {
+    name: 'Executive Chef Sato (Apex)',
+    description: 'Head chef of the billionaire rooftop omakase, draped in spotless white synth-silk.',
+    glyph: 'M',
+    fg: { r: 255, g: 220, b: 92 },
+    kind: 'guest',
+    restaurantId: 'apex_omakase',
+    dialogue: ['Chef Sato: "Prime B3/B4 rarities ≥85% fresh, precision cuts only. (Req: 10 Rep)"'],
   },
   citizen: {
     name: 'Street Citizen',

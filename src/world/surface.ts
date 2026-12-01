@@ -367,8 +367,13 @@ function buildNorthEastSprawl(tiles: Tile[][][], lights: LightSource[]): void {
     } else {
       setTile(tiles, z, 64, 19, stairsDownTile());
       setTile(tiles, z, 66, 13, doorTile(false));
-      setTile(tiles, z, 56, 10, terminalTile('Netrunner Rig', 'Overclocked VR booth humming loudly.'));
-      setTile(tiles, z, 56, 14, terminalTile('Netrunner Rig', 'Overclocked VR booth humming loudly.'));
+      // Tier 3 Restaurant: "Kuro-Neko" Cyber-Sushi Lounge on 1F above the Arcade!
+      for (let y = 10; y <= 15; y++) {
+        setTile(tiles, z, 59, y, counterTile('▒', 'Kuro-Neko Sushi Bar', 'Polished obsidian sushi counter with chilled display cases.'));
+      }
+      setTile(tiles, z, 56, 10, terminalTile('Sashimi Grade Scanner', 'Laser spectrometer verifying cut precision and cellular freshness.'));
+      setTile(tiles, z, 56, 15, terminalTile('Omakase Menu', 'Displays tonight\'s rare B3/B4 delicacies.'));
+      placeNeonHorizontal(tiles, z, 57, 7, 'SUSHI', C_NEON_CYAN);
     }
     lights.push({ x: 60, y: 14, z, radius: 6.5, intensity: 0.85, color: { r: 255, g: 105, b: 225 }, flicker: z === 0 });
   }
@@ -505,11 +510,35 @@ function buildNorthEastSprawl(tiles: Tile[][][], lights: LightSource[]): void {
   placeNeonHorizontal(tiles, 3, 84, ky2, 'KOWLOON', C_NEON_CYAN);
   lights.push({ x: 87, y: ky2, z: 3, radius: 9.0, intensity: 0.92, color: { r: 80, g: 230, b: 255 }, flicker: true });
 
+  // Tier 4 Restaurant: "Apex Omakase" Corporate Penthouse Pavilion on 3F Kowloon Rooftop (x=71..82, y=4..10)
+  fillRect(tiles, 3, 72, 5, 81, 9, () =>
+    floorTile(true, 'Marble Penthouse Floor', 'Imported black marble heated beneath bespoke silk tatami.')
+  );
+  drawBoxWalls(tiles, 3, 71, 4, 82, 10, true, true);
+  setTile(tiles, 3, 74, 10, windowTile('═'));
+  setTile(tiles, 3, 75, 10, windowTile('═'));
+  setTile(tiles, 3, 76, 10, doorTile(false));
+  setTile(tiles, 3, 77, 10, doorTile(false));
+  setTile(tiles, 3, 78, 10, windowTile('═'));
+  setTile(tiles, 3, 79, 10, windowTile('═'));
+  for (let x = 74; x <= 79; x++) {
+    setTile(tiles, 3, x, 7, counterTile('█', 'Apex Omakase Counter', 'Hand-carved hinoki wood counter reserved for megacorp boardmembers.'));
+  }
+  placeNeonHorizontal(tiles, 3, 73, 4, 'OMAKASE', C_NEON_AMBER);
+  lights.push({ x: 76, y: 7, z: 3, radius: 9.0, intensity: 1.0, color: { r: 255, g: 220, b: 120 } });
+
   buildSkybridgeHorizontal(tiles, lights, 1, 67, 69, 13);
 }
 
 function buildSouthWestBazaar(tiles: Tile[][][], lights: LightSource[]): void {
   fillRect(tiles, 0, 1, 43, 19, 62, () => alleyTile());
+
+  // Tier 1 Restaurant: "Gutter-Cart" Mobile Street Food Cart at Night-Market edge (x=19..20, y=44..47)
+  setTile(tiles, 0, 19, 44, counterTile('═', 'Gutter-Cart Awning', 'Greasy tarpaulin awning over Chef Goro\'s mobile sashimi cart.'));
+  setTile(tiles, 0, 19, 45, counterTile('▒', 'Gutter-Cart Counter', 'Sizzling mobile street-food counter. Bump to sell sewer meat to Chef Goro!'));
+  setTile(tiles, 0, 19, 46, counterTile('▒', 'Gutter-Cart Counter', 'Sizzling mobile street-food counter. Bump to sell sewer meat to Chef Goro!'));
+  placeNeonVertical(tiles, 0, 20, 44, 'CART', C_NEON_AMBER);
+  lights.push({ x: 19, y: 45, z: 0, radius: 6.0, intensity: 0.88, color: { r: 255, g: 195, b: 95 } });
 
   const stalls: Array<{ x1: number; y1: number; x2: number; y2: number; label: string; color: RGB }> = [
     { x1: 2, y1: 44, x2: 7, y2: 47, label: 'SYNTH', color: C_NEON_AMBER },
@@ -693,7 +722,10 @@ export function buildSurfaceWorld(): {
     },
     spawnNpc('receptionist', 10, 13, 0, { homeX: 10, homeY: 13 }),
     spawnNpc('ripperdoc', 45, 16, 1),
+    spawnNpc('gutter_chef', 20, 45, 0),
     spawnNpc('ramen_chef', 41, 2, 0),
+    spawnNpc('sushi_chef', 58, 13, 1),
+    spawnNpc('omakase_chef', 76, 6, 3),
     spawnNpc('citizen', 6, 11, 0, { aiTimer: 0.4 }),
     spawnNpc('citizen', 19, 26, 0, { aiTimer: 0.9, description: 'A night-shift worker checking a holo-wristband.' }),
     spawnNpc('citizen', 52, 16, 0, { name: 'Alley Courier', description: 'A nimble data-courier weaving through the cramped back-alleys.', aiTimer: 0.5 }),

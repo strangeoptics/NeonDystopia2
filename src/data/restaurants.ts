@@ -1,0 +1,58 @@
+import { RestaurantSpec } from '../types';
+
+export type RestaurantId = 'gutter_cart' | 'neon_ramen' | 'kuro_neko' | 'apex_omakase';
+
+export const RESTAURANTS: Record<RestaurantId, RestaurantSpec> = {
+  gutter_cart: {
+    id: 'gutter_cart',
+    name: 'Gutter-Cart Mobile Stall',
+    tier: 1,
+    chefName: 'Chef Goro',
+    minReputation: 0,
+    minFreshness: 20,
+    minMeatTier: 1,
+    requiresCleanCut: false,
+    priceMultiplier: 0.75,
+    repPerDelivery: 1,
+    greeting: 'Chef Goro: "Got sewer meat? I buy anything not spoiled (≥20% fresh). Cheap, fast, no questions."',
+  },
+  neon_ramen: {
+    id: 'neon_ramen',
+    name: 'Neon-Ramen & Izakaya',
+    tier: 2,
+    chefName: 'Ramen Chef',
+    minReputation: 2,
+    minFreshness: 50,
+    minMeatTier: 1,
+    requiresCleanCut: false,
+    priceMultiplier: 1.05,
+    repPerDelivery: 2,
+    greeting: 'Ramen Chef: "Bring me fresh sewer cuts (≥50% fresh)! Bloat-Gator and Slime Jelly sell hot tonight."',
+  },
+  kuro_neko: {
+    id: 'kuro_neko',
+    name: 'Kuro-Neko Cyber-Sushi',
+    tier: 3,
+    chefName: 'Master Kenji',
+    minReputation: 5,
+    minFreshness: 70,
+    minMeatTier: 2,
+    requiresCleanCut: true,
+    priceMultiplier: 1.45,
+    repPerDelivery: 3,
+    greeting: 'Master Kenji: "We only plate rare B3/B4 sashimi (≥70% fresh, no mangled blunt cuts)."',
+  },
+  apex_omakase: {
+    id: 'apex_omakase',
+    name: 'Apex Omakase Penthouse',
+    tier: 4,
+    chefName: 'Executive Chef Sato',
+    minReputation: 10,
+    minFreshness: 85,
+    minMeatTier: 2,
+    requiresCleanCut: true,
+    priceMultiplier: 2.1,
+    repPerDelivery: 5,
+    greeting: 'Chef Sato: "Megacorp executives demand perfection: B3/B4 rarities, ≥85% prime fresh, clean blade cuts only."',
+  },
+};

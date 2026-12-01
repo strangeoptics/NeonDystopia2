@@ -40,10 +40,13 @@ Always run `npm run build` after code changes to verify strict TypeScript compil
 - `src/main.ts` — Entry point; bootstraps `NeonDystopiaGame` on `DOMContentLoaded`.
 - `src/types.ts` — Core interfaces: `Tile` (including optional `targetZ`), `TileKind` (`window`, `manhole`, `water`, etc.), `RGB`, `LightSource`, `Entity`, `Vehicle`, `VehicleKind` (`taxi`, `cruiser`, `truck`, `bike`, `train`), `Item`, `WorldItem`, `DistrictZone`, `PlayerStats`, `WorldData`.
 - **Data Catalogs (`src/data/`)**:
-  - `src/data/npcs.ts` — Central data-driven NPC & creature blueprint catalog (`NPC_TEMPLATES`) + `spawnNpc(templateId, x, y, z, overrides?)` covering friendly NPCs, surface hostiles, B2 sewer mutants, and B3 abyssal horrors.
-  - `src/data/items.ts` — Central item blueprint catalog (`ITEM_TEMPLATES`) + `createItem()`, `spawnItem()`, and `spawnCredchip()`.
+  - `src/data/npcs.ts` — Central data-driven NPC & creature blueprint catalog (`NPC_TEMPLATES`) + `spawnNpc(templateId, x, y, z, overrides?)` covering friendly NPCs, 4 restaurant chefs, surface hostiles, B2 sewer mutants, B3 abyssal horrors, and B4 bio-reactor apex abominations (with `meatDrop` specs).
+  - `src/data/items.ts` — Central item blueprint catalog (`ITEM_TEMPLATES`, including weapon `cutStyle`) + `createItem()`, `spawnItem()`, and `spawnCredchip()`.
+  - `src/data/restaurants.ts` — 4-tier restaurant progression catalog (`gutter_cart`, `neon_ramen`, `kuro_neko`, `apex_omakase`).
 - **Simulation Systems (`src/systems/`)**:
-  - `src/systems/npcSystem.ts` — `NpcSystem`: dialogue cycling, bump-to-attack combat, Credchip loot drops, 8-directional hostile aggro AI (with corner-cutting prevention), and real-time ambient NPC wandering + hit-flash decay.
+  - `src/systems/npcSystem.ts` — `NpcSystem`: dialogue cycling, bump-to-attack combat, meat harvesting / Credchip loot drops, 8-directional hostile aggro AI (with corner-cutting prevention), and real-time ambient NPC wandering + hit-flash decay.
+  - `src/systems/sashimiSystem.ts` — Cut quality evaluation (`mangled`, `standard`, `clean`, `seared`), freshness grades (`Prime`, `Fresh`, `Stale`, `Spoiled`), per-turn freshness decay, and live meat valuation.
+  - `src/systems/restaurantSystem.ts` — 4-tier restaurant delivery appraisal, reputation gates, Crypto payouts, and hunter rank titles.
   - `src/systems/trafficSystem.ts` — `TrafficSystem`: real-time vehicle & metro train movement, player yielding, crossroads yielding, and occupancy queries.
 - **World Builders (`src/world/` + `src/world.ts`)**:
   - `src/world/tiles.ts` — World constants (`WORLD_WIDTH = 108`, `WORLD_HEIGHT = 64`, `WORLD_LEVELS = 7`, `GROUND_Z = 3`, `PLAYER_START_Z = 4`), color palette, tile factories (`roadTileAt`, `manholeTile`, etc.), and drawing helpers (`drawBoxWalls`, `buildSkybridgeHorizontal`, etc.).
