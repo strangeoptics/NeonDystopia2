@@ -106,18 +106,33 @@ export function computeLighting(
       rx = Math.round(car.x);
     }
 
-    // 1. Directional headlight cone projecting forward onto the asphalt
+    // 1. Directional headlight cone projecting forward onto the asphalt / rails
     dynamicLights.push({
       x: fx,
       y: fy,
       z: car.z,
-      radius: car.kind === 'bike' ? 6.5 : 8.5,
-      intensity: car.kind === 'bike' ? 1.05 : 1.15,
-      color: car.kind === 'bike' ? { r: 175, g: 245, b: 255 } : { r: 255, g: 248, b: 215 },
+      radius: car.kind === 'train' ? 12.0 : car.kind === 'bike' ? 6.5 : 8.5,
+      intensity: car.kind === 'train' ? 1.3 : car.kind === 'bike' ? 1.05 : 1.15,
+      color:
+        car.kind === 'train' || car.kind === 'bike'
+          ? { r: 175, g: 245, b: 255 }
+          : { r: 255, g: 248, b: 215 },
       dirX: car.dx,
       dirY: car.dy,
       coneCos: car.kind === 'bike' ? 0.82 : 0.72,
     });
+
+    // 1b. Glowing passenger cabin windows for underground Metro Train
+    if (car.kind === 'train') {
+      dynamicLights.push({
+        x: cx,
+        y: cy,
+        z: car.z,
+        radius: 6.5,
+        intensity: 0.85,
+        color: { r: 120, g: 225, b: 255 },
+      });
+    }
 
     // 2. Soft red taillight shimmer behind the vehicle
     dynamicLights.push({

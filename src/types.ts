@@ -78,7 +78,7 @@ export interface Entity {
   hitFlash?: number;
 }
 
-export type VehicleKind = 'taxi' | 'cruiser' | 'truck' | 'bike';
+export type VehicleKind = 'taxi' | 'cruiser' | 'truck' | 'bike' | 'train';
 
 export interface Vehicle {
   id: string;

@@ -2,7 +2,9 @@ import { DistrictZone, Entity, LightSource, RGB, Tile, TileKind, Vehicle, WorldD
 
 export const WORLD_WIDTH = 108;
 export const WORLD_HEIGHT = 64;
-export const WORLD_LEVELS = 4; // 0: Street/Ground, 1: 1F, 2: 2F, 3: 3F Roof
+export const WORLD_LEVELS = 5; // 0: B1 Metro, 1: GF Street, 2: 1F, 3: 2F, 4: 3F Roof
+export const GROUND_Z = 1;
+export const PLAYER_START_Z = 2;
 
 const C_DOT: RGB = { r: 215, g: 222, b: 226 };
 const C_ASPHALT: RGB = { r: 72, g: 78, b: 90 };
@@ -660,10 +662,10 @@ function buildNorthEastSprawl(tiles: Tile[][][], lights: LightSource[]): void {
   // 2F Skybridge spanning RIGHT OVER Main Avenue from Capsule Hotel (x=18, y=11) to Ripperdoc 2F (x=37, y=11)!
   buildSkybridgeHorizontal(tiles, lights, 2, 19, 36, 11);
 
-  // 4. Compact Metro Kiosk squeezed at x=40..46, y=25..29 (Z=0)
+  // 4. Compact Metro Kiosk squeezed at x=40..46, y=25..29 (Z=0 -> becomes GF Z=1)
   drawBoxWalls(tiles, 0, 40, 25, 46, 29, true, true);
-  setTile(tiles, 0, 40, 26, floorTile(false, 'Metro Entry', 'Stairs leading down to the undercity transit line.'));
-  setTile(tiles, 0, 40, 28, floorTile(false, 'Metro Entry', 'Stairs leading up from the transit line.'));
+  setTile(tiles, 0, 40, 26, floorTile(false, 'Metro Entry', 'Stairs leading down to B1 Undercity Metro Station.'));
+  setTile(tiles, 0, 40, 28, floorTile(false, 'Metro Entry', 'Stairs leading down to B1 Undercity Metro Station.'));
   setTile(tiles, 0, 41, 26, stairsDownTile());
   setTile(tiles, 0, 42, 26, stairsDownTile());
   setTile(tiles, 0, 41, 27, wallTile('─', true));
@@ -671,9 +673,17 @@ function buildNorthEastSprawl(tiles: Tile[][][], lights: LightSource[]): void {
   setTile(tiles, 0, 43, 27, wallTile('─', true));
   setTile(tiles, 0, 44, 27, wallTile('─', true));
   setTile(tiles, 0, 45, 27, wallTile('┤', true));
-  setTile(tiles, 0, 41, 28, stairsUpTile());
-  setTile(tiles, 0, 42, 28, stairsUpTile());
+  setTile(tiles, 0, 41, 28, stairsDownTile());
+  setTile(tiles, 0, 42, 28, stairsDownTile());
   placeNeonHorizontal(tiles, 0, 41, 25, 'SUB', C_NEON_CYAN);
+
+  // 4b. East Kowloon Metro Entrance Kiosk at x=67..70, y=26..29
+  drawBoxWalls(tiles, 0, 67, 26, 70, 29, true, true);
+  setTile(tiles, 0, 67, 28, floorTile(false, 'Metro Entry (East)', 'Stairs leading down to the east end of B1 Metro Station.'));
+  setTile(tiles, 0, 68, 28, stairsDownTile());
+  setTile(tiles, 0, 69, 28, stairsDownTile());
+  placeNeonHorizontal(tiles, 0, 67, 26, 'SUB', C_NEON_CYAN);
+  lights.push({ x: 68, y: 27, z: 0, radius: 5.0, intensity: 0.78, color: { r: 80, g: 230, b: 255 } });
 
   // 5. Back-Alley Arcade Den ("ARCADE") at x=54..66, y=7..21 (Z=0..1)
   for (let z = 0; z <= 1; z++) {
@@ -970,656 +980,883 @@ function buildSouthEastSprawl(tiles: Tile[][][], lights: LightSource[]): void {
   buildSkybridgeVertical(tiles, lights, 1, 76, 30, 44);
 }
 
-export function createWorld(): WorldData {
-  const tiles: Tile[][][] = [];
-  for (let z = 0; z < WORLD_LEVELS; z++) {
-    const level: Tile[][] = [];
-    for (let y = 0; y < WORLD_HEIGHT; y++) {
-      const row: Tile[] = [];
-      for (let x = 0; x < WORLD_WIDTH; x++) {
-        if (z === 0) {
-          const isMainAve = x >= 22 && x <= 33;
-          const isCrossStreet = y >= 33 && y <= 41;
-          if (isMainAve || isCrossStreet) {
-            row.push(roadTileAt(x, y));
-          } else {
-            row.push(sidewalkTile());
-          }
-        } else {
-          row.push(emptyTile());
-        }
-      }
-      level.push(row);
-    }
-    tiles.push(level);
-  }
+/**
+ * Builds the underground B1 Undercity Metro Station (z = 0) beneath the megacity sprawl.
+ * Connects the Main Avenue SUB kiosk (41,26) and East Kowloon SUB kiosk (68,28),
+ * with a live cyberpunk express train thundering along the recessed east-west tracks!
+ */
+function buildSubwayStation(
+  lights: LightSource[],
+  entities: Entity[],
+  vehicles: Vehicle[],
+  items: WorldItem[]
+): Tile[][] {
+  const rockTile = () =>
+    makeTile('wall', ' ', { r: 22, g: 24, b: 28 }, false, true, 'Subterranean Concrete', 'Dense underground foundation wall.', true);
+  const trackBedBg: RGB = { r: 16, g: 18, b: 24 };
+  const trackTile = (glyph: string, fg: RGB, name = 'Subway Track') =>
+    makeTile('asphalt', glyph, fg, true, false, name, 'Electrified maglev metro rail bed. Watch for express trains!', true, trackBedBg);
+  const safetyEdgeTile = () =>
+    makeTile('carpet', '═', { r: 245, g: 215, b: 48 }, true, false, 'Platform Safety Line', 'Yellow tactile warning strip along the subway platform edge.', true);
 
-  const lights: LightSource[] = [];
-
-  // Streetlamps along Main Avenue (avoiding intersection y=32..42)
-  const aveLampYs = [6, 16, 27, 46, 57];
-  for (const ly of aveLampYs) {
-    for (const lx of [21, 34]) {
-      setTile(tiles, 0, lx, ly, streetlampTile());
-      lights.push({
-        x: lx,
-        y: ly,
-        z: 0,
-        radius: 8.5,
-        intensity: 1.0,
-        color: { r: 255, g: 248, b: 205 },
-      });
-    }
-  }
-
-  // Streetlamps along East-West Cross-Street (avoiding intersection x=20..35)
-  const crossLampXs = [7, 17, 43, 57, 71, 86, 100];
-  for (const lx of crossLampXs) {
-    for (const ly of [32, 42]) {
-      setTile(tiles, 0, lx, ly, streetlampTile());
-      lights.push({
-        x: lx,
-        y: ly,
-        z: 0,
-        radius: 8.0,
-        intensity: 0.95,
-        color: { r: 255, g: 244, b: 198 },
-      });
-    }
-  }
-
-  // Build all districts & multi-story structures
-  buildHotelGroundFloor(tiles, lights);
-  buildCapsuleFloor(tiles, lights, 1, true, true);
-  buildCapsuleFloor(tiles, lights, 2, true, true);
-  buildHotelRoof(tiles, lights);
-  buildWestAnnex(tiles, lights);
-  buildNorthEastSprawl(tiles, lights);
-  buildSouthWestBazaar(tiles, lights);
-  buildSouthEastSprawl(tiles, lights);
-
-  const districts: DistrictZone[] = [
-    { name: 'Capsule Hotel', x1: 8, y1: 7, x2: 18, y2: 28 },
-    { name: 'West Service Alley', x1: 0, y1: 5, x2: 7, y2: 31 },
-    { name: 'Neon Avenue', x1: 20, y1: 0, x2: 35, y2: 63 },
-    { name: 'Cross-Street Overpass', x1: 0, y1: 32, x2: 107, y2: 42 },
-    { name: 'Noodle & Ripperdoc Alleys', x1: 36, y1: 0, x2: 69, y2: 31 },
-    { name: 'Kowloon Megablock', x1: 70, y1: 0, x2: 107, y2: 31 },
-    { name: 'Night-Market Bazaar', x1: 0, y1: 43, x2: 20, y2: 63 },
-    { name: 'South Sprawl & Garage', x1: 36, y1: 43, x2: 107, y2: 63 },
+  // Wrap as 1-level 3D array so we can reuse setTile / drawBoxWalls / fillRect
+  const b1: Tile[][][] = [
+    Array.from({ length: WORLD_HEIGHT }, () => Array.from({ length: WORLD_WIDTH }, () => rockTile())),
   ];
 
-  const entities: Entity[] = [
+  // 1. East-West Subway Tunnel & Tracks (y = 32..36 across full map width)
+  for (let x = 0; x < WORLD_WIDTH; x++) {
+    setTile(b1, 0, x, 31, wallTile('═', true, 'Tunnel Wall'));
+    setTile(b1, 0, x, 32, trackTile('·', { r: 58, g: 64, b: 74 }, 'Track Gravel'));
+    setTile(b1, 0, x, 33, trackTile('═', { r: 118, g: 132, b: 148 }, 'Steel Metro Rail'));
+    setTile(b1, 0, x, 34, trackTile('·', { r: 64, g: 72, b: 84 }, 'Maglev Rail Bed'));
+    setTile(b1, 0, x, 35, trackTile('═', { r: 118, g: 132, b: 148 }, 'Steel Metro Rail'));
+    setTile(b1, 0, x, 36, trackTile('·', { r: 58, g: 64, b: 74 }, 'Track Gravel'));
+    setTile(b1, 0, x, 37, wallTile('═', true, 'Tunnel Wall'));
+  }
+
+  // 2. Main Station Concourse & Platform (x = 24..76, y = 23..31)
+  fillRect(b1, 0, 25, 24, 75, 30, () =>
+    floorTile(true, 'Metro Station Tile', 'Grimy tiled underground concourse echoing with distant train hum.')
+  );
+  drawBoxWalls(b1, 0, 24, 23, 76, 31, true, true);
+
+  // Open the platform edge onto the tracks (y = 31) with yellow safety line!
+  for (let x = 25; x <= 75; x++) {
+    setTile(b1, 0, x, 31, safetyEdgeTile());
+  }
+
+  // Ticket Turnstile Divider separating Concourse (y=24..28) from Boarding Platform (y=30..31)
+  for (let x = 35; x <= 75; x++) {
+    setTile(b1, 0, x, 29, counterTile('─', 'Ticket Barrier', 'Automated metro turnstile barrier.'));
+  }
+  setTile(b1, 0, 42, 29, doorTile(true));
+  setTile(b1, 0, 52, 29, doorTile(true));
+  setTile(b1, 0, 62, 29, doorTile(true));
+  setTile(b1, 0, 68, 29, doorTile(true));
+
+  // West Maintenance Room (x = 24..34, y = 23..29)
+  for (let y = 24; y <= 29; y++) setTile(b1, 0, 34, y, wallTile('║', true, 'Maintenance Bulkhead'));
+  for (let x = 25; x <= 33; x++) setTile(b1, 0, x, 29, wallTile('═', true, 'Maintenance Bulkhead'));
+  setTile(b1, 0, 34, 26, doorTile(false)); // Locked-looking maintenance door (bump to open)
+  setTile(b1, 0, 26, 25, terminalTile('Transit Control', 'Routing console for Undercity Metro Line 4.'));
+  setTile(b1, 0, 27, 25, terminalTile('Power Breaker', 'High-voltage rail substation panel.'));
+
+  // Main Avenue Stairwell UP (aligned with GF SUB kiosk at 41..42, 26 & 28)
+  setTile(b1, 0, 40, 26, landingTile());
+  setTile(b1, 0, 41, 26, stairsUpTile());
+  setTile(b1, 0, 42, 26, stairsUpTile());
+  setTile(b1, 0, 40, 28, landingTile());
+  setTile(b1, 0, 41, 28, stairsUpTile());
+  setTile(b1, 0, 42, 28, stairsUpTile());
+
+  // East Kowloon Stairwell UP (aligned with GF East SUB kiosk at 68..69, 28)
+  setTile(b1, 0, 67, 28, landingTile());
+  setTile(b1, 0, 68, 28, stairsUpTile());
+  setTile(b1, 0, 69, 28, stairsUpTile());
+
+  // Concourse Neon Sign, Ticket Kiosks, Vending Machines & Platform Benches
+  placeNeonHorizontal(b1, 0, 47, 23, 'METRO LINE 4', C_NEON_CYAN);
+  setTile(b1, 0, 45, 24, terminalTile('Ticket Kiosk', 'Dispenses single-ride Undercity Metro passes.'));
+  setTile(b1, 0, 46, 24, terminalTile('Ticket Kiosk', 'Dispenses single-ride Undercity Metro passes.'));
+  setTile(b1, 0, 58, 24, terminalTile('Synth-Drink Vending', 'Glowing blue beverage machine humming softly.'));
+  setTile(b1, 0, 63, 24, terminalTile('Transit Map', 'Flickering holographic subway route display.'));
+
+  // Platform waiting benches
+  for (const bx of [38, 39, 49, 50, 60, 61]) {
+    setTile(b1, 0, bx, 30, bedTile('Metro Bench', 'Cold riveted steel platform bench.'));
+  }
+
+  // Station Lighting (cool fluorescent concourse + flickering maintenance amber + track cyan)
+  lights.push(
+    { x: 29, y: 26, z: 0, radius: 6.5, intensity: 0.78, color: { r: 255, g: 190, b: 105 }, flicker: true },
+    { x: 42, y: 27, z: 0, radius: 8.5, intensity: 0.92, color: { r: 165, g: 235, b: 255 } },
+    { x: 52, y: 26, z: 0, radius: 9.0, intensity: 0.9, color: { r: 170, g: 235, b: 255 } },
+    { x: 63, y: 27, z: 0, radius: 8.5, intensity: 0.88, color: { r: 165, g: 235, b: 255 } },
+    { x: 70, y: 29, z: 0, radius: 7.0, intensity: 0.82, color: { r: 165, g: 235, b: 255 } },
+    { x: 35, y: 31, z: 0, radius: 7.5, intensity: 0.75, color: { r: 225, g: 235, b: 245 } },
+    { x: 54, y: 31, z: 0, radius: 8.0, intensity: 0.78, color: { r: 225, g: 235, b: 245 } }
+  );
+
+  // Underground Commuters, Enemies & Hidden Loot
+  entities.push(
     {
-      id: 'player',
-      name: 'You (@)',
-      description: 'A drifter waking up in a sterile capsule hotel with 5 Cryptos to your name.',
-      glyph: '@',
-      fg: { r: 255, g: 224, b: 64 },
-      x: 13,
-      y: 22,
-      z: 1,
-      kind: 'player',
-    },
-    {
-      id: 'receptionist',
-      name: 'Hotel Receptionist',
-      description: 'A tired night-shift clerk behind acrylic glass, eyes glowing from a neural HUD.',
-      glyph: 'h',
-      fg: { r: 72, g: 132, b: 255 },
-      x: 10,
-      y: 13,
-      z: 0,
-      kind: 'receptionist',
-      homeX: 10,
-      homeY: 13,
-      dialogue: [
-        'Receptionist: "Checkout is at 08:00. Another night costs 5 Cryptos."',
-        'Receptionist: "2nd floor has a skybridge straight across the avenue to the Ripperdoc."',
-        'Receptionist: "Back alleys east of the street are packed tight — watch your wallet."',
-      ],
-    },
-    {
-      id: 'ripperdoc',
-      name: 'Ripperdoc Vance',
-      description: 'A chrome-handed street surgeon calibrating an optical implant.',
-      glyph: 'd',
-      fg: { r: 90, g: 245, b: 255 },
-      x: 45,
-      y: 16,
-      z: 1,
-      kind: 'guest',
-      dialogue: [
-        'Ripperdoc: "Need new optics? Come back when you have more than 5 Cryptos."',
-        'Ripperdoc: "You can cut upstairs to the skybridge if you want to skip the street."',
-      ],
-    },
-    {
-      id: 'noodle-cook',
-      name: 'Ramen Chef',
-      description: 'Stirring boiling synth-broth beneath a buzzing amber neon sign.',
-      glyph: 'n',
-      fg: { r: 255, g: 185, b: 70 },
-      x: 41,
-      y: 2,
-      z: 0,
-      kind: 'guest',
-      dialogue: ['Ramen Chef: "Hot noodles! Best broth in Sector 4, only 2 Cryptos!"'],
-    },
-    {
-      id: 'citizen-1',
-      name: 'Street Citizen',
-      description: 'A rain-coated commuter hurrying beneath the sodium streetlamps.',
+      id: 'metro-commuter-1',
+      name: 'Metro Commuter',
+      description: 'Staring blankly at the tracks while waiting for the next express.',
       glyph: 'c',
       fg: { r: 84, g: 235, b: 72 },
-      x: 6,
-      y: 11,
+      x: 47,
+      y: 30,
       z: 0,
       kind: 'citizen',
-      aiTimer: 0.4,
+      aiTimer: 1.2,
     },
     {
-      id: 'citizen-2',
-      name: 'Street Citizen',
-      description: 'A night-shift worker checking a holo-wristband.',
+      id: 'metro-commuter-2',
+      name: 'Night-Shift Worker',
+      description: 'Clutching a lunchbox beneath the flickering subway fluorescents.',
       glyph: 'c',
       fg: { r: 84, g: 235, b: 72 },
-      x: 19,
+      x: 56,
       y: 26,
       z: 0,
       kind: 'citizen',
       aiTimer: 0.9,
     },
     {
-      id: 'citizen-3',
-      name: 'Alley Courier',
-      description: 'A nimble data-courier weaving through the cramped back-alleys.',
-      glyph: 'c',
-      fg: { r: 84, g: 235, b: 72 },
-      x: 52,
-      y: 16,
-      z: 0,
-      kind: 'citizen',
-      aiTimer: 0.5,
-    },
-    {
-      id: 'citizen-4',
-      name: 'Bazaar Shopper',
-      description: 'Haggling over secondhand cyberdecks in the night market.',
-      glyph: 'c',
-      fg: { r: 84, g: 235, b: 72 },
-      x: 9,
-      y: 49,
-      z: 0,
-      kind: 'citizen',
-      aiTimer: 0.8,
-    },
-    {
-      id: 'citizen-5',
-      name: 'Megablock Resident',
-      description: 'Smoking beneath the flickering courtyard lamp.',
-      glyph: 'c',
-      fg: { r: 100, g: 225, b: 145 },
-      x: 87,
-      y: 17,
-      z: 0,
-      kind: 'citizen',
-      aiTimer: 1.1,
-    },
-    {
-      id: 'drone-1',
-      name: 'Traffic Drone',
-      description: 'A hovering municipal sensor drone monitoring street traffic.',
-      glyph: '◄',
-      fg: { r: 235, g: 242, b: 248 },
-      x: 36,
-      y: 21,
-      z: 0,
-      kind: 'drone',
-      aiTimer: 0.7,
-    },
-    {
-      id: 'guest-2f',
-      name: 'Sleepless Guest',
-      description: 'A fellow capsule tenant pacing the 2nd floor corridor.',
-      glyph: 'c',
-      fg: { r: 100, g: 215, b: 195 },
-      x: 13,
-      y: 16,
-      z: 2,
-      kind: 'guest',
-      aiTimer: 1.2,
-    },
-    // Hostile Cyberpunk Enemies
-    {
-      id: 'punk-annex-1f',
-      name: 'Street Punk',
-      description: 'A twitchy alley mugger clutching a rusty switchblade.',
-      glyph: 'p',
-      fg: { r: 255, g: 122, b: 68 },
-      x: 3,
-      y: 11,
-      z: 1,
-      kind: 'enemy',
-      hostile: true,
-      hp: 22,
-      maxHp: 22,
-      attack: 7,
-      defense: 1,
-      aggroRange: 9,
-      lootCryptos: 8,
-    },
-    {
-      id: 'punk-alley-w',
-      name: 'Street Punk',
-      description: 'A neon-mohawked scavenger prowling the narrow service alley.',
-      glyph: 'p',
-      fg: { r: 255, g: 122, b: 68 },
-      x: 6,
-      y: 22,
-      z: 0,
-      kind: 'enemy',
-      hostile: true,
-      hp: 22,
-      maxHp: 22,
-      attack: 7,
-      defense: 1,
-      aggroRange: 8,
-      lootCryptos: 8,
-    },
-    {
-      id: 'punk-alley-e',
-      name: 'Street Punk',
-      description: 'A back-alley pickpocket waiting in the shadows.',
-      glyph: 'p',
-      fg: { r: 255, g: 122, b: 68 },
-      x: 52,
-      y: 15,
-      z: 0,
-      kind: 'enemy',
-      hostile: true,
-      hp: 24,
-      maxHp: 24,
-      attack: 8,
-      defense: 1,
-      aggroRange: 8,
-      lootCryptos: 10,
-    },
-    {
-      id: 'ganger-arcade',
-      name: 'Chrome Ganger',
-      description: 'A heavily augmented syndicate enforcer with glowing red optics.',
+      id: 'metro-ganger',
+      name: 'Tunnel Ganger',
+      description: 'A chrome-jawed subway stalker eyeing late-night passengers.',
       glyph: 'g',
       fg: { r: 255, g: 68, b: 78 },
-      x: 61,
-      y: 16,
+      x: 65,
+      y: 30,
       z: 0,
       kind: 'enemy',
       hostile: true,
       hp: 34,
       maxHp: 34,
       attack: 10,
-      defense: 3,
-      aggroRange: 9,
-      lootCryptos: 15,
-    },
-    {
-      id: 'ganger-bazaar',
-      name: 'Chrome Ganger',
-      description: 'A black-market muscle extorting night-market stallholders.',
-      glyph: 'g',
-      fg: { r: 255, g: 68, b: 78 },
-      x: 10,
-      y: 50,
-      z: 0,
-      kind: 'enemy',
-      hostile: true,
-      hp: 34,
-      maxHp: 34,
-      attack: 10,
-      defense: 3,
-      aggroRange: 9,
-      lootCryptos: 15,
-    },
-    {
-      id: 'drone-roof',
-      name: 'Rogue Security Drone',
-      description: 'A glitching corporate turret drone guarding the hotel rooftop.',
-      glyph: 'D',
-      fg: { r: 255, g: 64, b: 148 },
-      x: 13,
-      y: 19,
-      z: 3,
-      kind: 'enemy',
-      hostile: true,
-      hp: 28,
-      maxHp: 28,
-      attack: 9,
-      defense: 4,
-      aggroRange: 10,
-      lootCryptos: 20,
-    },
-    {
-      id: 'drone-skybridge',
-      name: 'Rogue Security Drone',
-      description: 'A malfunctioning patrol drone sparking near the 2F skybridge.',
-      glyph: 'D',
-      fg: { r: 255, g: 64, b: 148 },
-      x: 39,
-      y: 13,
-      z: 2,
-      kind: 'enemy',
-      hostile: true,
-      hp: 28,
-      maxHp: 28,
-      attack: 9,
-      defense: 4,
-      aggroRange: 10,
-      lootCryptos: 20,
-    },
-    {
-      id: 'ganger-kowloon',
-      name: 'Chrome Ganger',
-      description: 'A triad enforcer patrolling the damp Kowloon courtyard.',
-      glyph: 'g',
-      fg: { r: 255, g: 68, b: 78 },
-      x: 86,
-      y: 14,
-      z: 0,
-      kind: 'enemy',
-      hostile: true,
-      hp: 36,
-      maxHp: 36,
-      attack: 11,
       defense: 3,
       aggroRange: 9,
       lootCryptos: 18,
     },
     {
-      id: 'psycho-kowloon',
-      name: 'Cyber-Psycho',
-      description: 'An overclocked chrome nightmare twitching with unstable combat implants.',
-      glyph: 'X',
-      fg: { r: 255, g: 38, b: 86 },
-      x: 75,
-      y: 16,
-      z: 1,
+      id: 'metro-drone',
+      name: 'Rogue Security Drone',
+      description: 'A sparking transit security drone guarding the west maintenance room.',
+      glyph: 'D',
+      fg: { r: 255, g: 64, b: 148 },
+      x: 30,
+      y: 26,
+      z: 0,
       kind: 'enemy',
       hostile: true,
-      hp: 55,
-      maxHp: 55,
-      attack: 14,
-      defense: 5,
-      aggroRange: 11,
-      lootCryptos: 40,
-    },
-  ];
+      hp: 28,
+      maxHp: 28,
+      attack: 9,
+      defense: 4,
+      aggroRange: 8,
+      lootCryptos: 22,
+    }
+  );
 
-  // Vehicles: Autonomous Taxi, Corp-Cruiser (flashing siren), Heavy Cargo Truck, and Cyber-Bikes
-  const vehicles: Vehicle[] = [
-    {
-      id: 'taxi-n1',
-      kind: 'taxi',
-      name: 'Kuroda Autonomous Taxi',
-      description: 'A yellow-trimmed autonomous cab gliding north along wet asphalt.',
-      x: 24,
-      y: 23,
-      z: 0,
-      width: 3,
-      height: 5,
-      dx: 0,
-      dy: -1,
-      speed: 3.2,
-      bodyColor: { r: 225, g: 215, b: 145 },
-      chassisBg: { r: 42, g: 40, b: 28 },
-      glassColor: { r: 120, g: 168, b: 195 },
-      trimColor: { r: 255, g: 218, b: 58 },
-    },
-    {
-      id: 'cruiser-s1',
-      kind: 'cruiser',
-      name: 'NCPD Corp-Cruiser',
-      description: 'An armored interceptor patrolling southbound with flashing red and blue sirens.',
-      x: 29,
-      y: 5,
-      z: 0,
-      width: 3,
-      height: 5,
-      dx: 0,
-      dy: 1,
-      speed: 3.5,
-      bodyColor: { r: 175, g: 195, b: 220 },
-      chassisBg: { r: 24, g: 30, b: 48 },
-      glassColor: { r: 95, g: 140, b: 185 },
-      trimColor: { r: 255, g: 64, b: 78 },
-    },
-    {
-      id: 'bike-n2',
-      kind: 'bike',
-      name: 'Kusanagi Cyber-Bike',
-      description: 'A razor-thin neon streetbike weaving north at high speed.',
-      x: 25,
-      y: 52,
-      z: 0,
-      width: 1,
-      height: 3,
-      dx: 0,
-      dy: -1,
-      speed: 6.2,
-      bodyColor: { r: 255, g: 76, b: 205 },
-      chassisBg: { r: 48, g: 18, b: 42 },
-      glassColor: { r: 140, g: 245, b: 255 },
-      trimColor: { r: 255, g: 110, b: 220 },
-    },
-    {
-      id: 'truck-w1',
-      kind: 'truck',
-      name: 'Arasaka Heavy Hauler',
-      description: 'A massive armored freight truck rumbling west across the sprawl.',
-      x: 74,
-      y: 34,
-      z: 0,
-      width: 7,
-      height: 3,
-      dx: -1,
-      dy: 0,
-      speed: 2.3,
-      bodyColor: { r: 185, g: 192, b: 202 },
-      chassisBg: { r: 34, g: 38, b: 46 },
-      glassColor: { r: 115, g: 165, b: 190 },
-      trimColor: { r: 240, g: 175, b: 68 },
-    },
-    {
-      id: 'bike-e1',
-      kind: 'bike',
-      name: 'Akira Lightcycle',
-      description: 'A blazing cyan cyber-bike tearing eastbound down the cross-street.',
-      x: 8,
-      y: 39,
-      z: 0,
-      width: 3,
-      height: 1,
-      dx: 1,
-      dy: 0,
-      speed: 6.8,
-      bodyColor: { r: 72, g: 240, b: 255 },
-      chassisBg: { r: 16, g: 44, b: 54 },
-      glassColor: { r: 180, g: 250, b: 255 },
-      trimColor: { r: 72, g: 240, b: 255 },
-    },
-  ];
+  // Cyberpunk Maglev Express Train racing eastbound through B1!
+  vehicles.push({
+    id: 'metro-train-1',
+    kind: 'train',
+    name: 'Undercity Maglev Express',
+    description: 'A high-speed three-car cyberpunk subway train humming with electric blue arcs.',
+    x: 4,
+    y: 33,
+    z: 0,
+    width: 16,
+    height: 3,
+    dx: 1,
+    dy: 0,
+    speed: 11.5,
+    bodyColor: { r: 175, g: 205, b: 225 },
+    chassisBg: { r: 20, g: 34, b: 48 },
+    glassColor: { r: 120, g: 235, b: 255 },
+    trimColor: { r: 255, g: 180, b: 64 },
+  });
 
-  const items: WorldItem[] = [
+  items.push(
     {
-      x: 11,
-      y: 22,
-      z: 1,
+      x: 26,
+      y: 27,
+      z: 0,
       item: {
-        id: 'credchip-start',
-        name: 'Credchip (10 Cryptos)',
-        description: 'A scratched plastic credstick left on your capsule bunk. Worth 10 Cryptos.',
-        glyph: '$',
-        fg: { r: 255, g: 220, b: 64 },
-        category: 'currency',
-        cryptoValue: 10,
+        id: 'cyber-katana',
+        name: 'Thermal Katana',
+        description: 'A high-frequency heated blade stashed inside the metro substation (+6 Attack).',
+        glyph: '/',
+        fg: { r: 255, g: 120, b: 64 },
+        category: 'weapon',
+        attackBonus: 6,
       },
     },
     {
-      x: 13,
-      y: 20,
-      z: 1,
+      x: 55,
+      y: 25,
+      z: 0,
       item: {
-        id: 'neon-trenchcoat',
-        name: 'Neon Trenchcoat',
-        description: 'Rainproof synthetic trenchcoat with light kevlar lining (+2 Defense).',
-        glyph: '[',
-        fg: { r: 195, g: 130, b: 255 },
-        category: 'armor',
-        defenseBonus: 2,
-      },
-    },
-    {
-      x: 15,
-      y: 10,
-      z: 1,
-      item: {
-        id: 'synth-stim-1f',
+        id: 'metro-stim',
         name: 'Synth-Stim',
-        description: 'Disposable auto-injector of street adrenaline (+25 HP).',
+        description: 'Emergency stimpack left near the metro vending machines (+25 HP).',
         glyph: '!',
         fg: { r: 88, g: 245, b: 120 },
         category: 'consumable',
         healHp: 25,
       },
-    },
-    {
-      x: 15,
-      y: 24,
-      z: 0,
-      item: {
-        id: 'shock-baton',
-        name: 'Shock Baton',
-        description: 'Compact stun baton humming with static charge (+3 Attack).',
-        glyph: '/',
-        fg: { r: 92, g: 225, b: 255 },
-        category: 'weapon',
-        attackBonus: 3,
-      },
-    },
-    {
-      x: 11,
-      y: 24,
-      z: 3,
-      item: {
-        id: 'monowire-blade',
-        name: 'Monowire Blade',
-        description: 'Razor-sharp corporate prototype blade hidden on the rooftop (+5 Attack).',
-        glyph: '/',
-        fg: { r: 255, g: 95, b: 205 },
-        category: 'weapon',
-        attackBonus: 5,
-      },
-    },
-    {
-      x: 44,
-      y: 4,
-      z: 0,
-      item: {
-        id: 'ramen-bowl',
-        name: 'Hot Ramen Bowl',
-        description: 'Steaming synthetic miso noodles with chili oil (+30 HP).',
-        glyph: '%',
-        fg: { r: 255, g: 175, b: 68 },
-        category: 'consumable',
-        healHp: 30,
-      },
-    },
-    {
-      x: 47,
-      y: 18,
-      z: 1,
-      item: {
-        id: 'subdermal-kevlar',
-        name: 'Subdermal Kevlar',
-        description: 'Military-grade ballistic weave vest (+4 Defense).',
-        glyph: '[',
-        fg: { r: 110, g: 185, b: 255 },
-        category: 'armor',
-        defenseBonus: 4,
-      },
-    },
-    {
-      x: 41,
-      y: 16,
-      z: 1,
-      item: {
-        id: 'med-injector',
-        name: 'Med-Injector',
-        description: 'Clinical-grade trauma nano-gel injector (+45 HP).',
-        glyph: '!',
-        fg: { r: 80, g: 255, b: 175 },
-        category: 'consumable',
-        healHp: 45,
-      },
-    },
-    {
-      x: 62,
-      y: 12,
-      z: 0,
-      item: {
-        id: 'credchip-arcade',
-        name: 'Encrypted Credchip (25 Cryptos)',
-        description: 'A high-limit arcade payout chip worth 25 Cryptos.',
-        glyph: '$',
-        fg: { r: 255, g: 220, b: 64 },
-        category: 'currency',
-        cryptoValue: 25,
-      },
-    },
-    {
-      x: 89,
-      y: 14,
-      z: 0,
-      item: {
-        id: 'corp-shard',
-        name: 'Corp Data Shard',
-        description: 'An encrypted Arasaka memory shard humming faintly in the courtyard.',
-        glyph: '?',
-        fg: { r: 95, g: 235, b: 255 },
-        category: 'keycard',
-      },
-    },
-    {
-      x: 9,
-      y: 48,
-      z: 0,
-      item: {
-        id: 'bazaar-stim',
-        name: 'Street Stimpack',
-        description: 'Unlabeled night-market booster vial (+35 HP).',
-        glyph: '!',
-        fg: { r: 88, g: 245, b: 120 },
-        category: 'consumable',
-        healHp: 35,
-      },
-    },
-  ];
+    }
+  );
 
-  return {
-    width: WORLD_WIDTH,
-    height: WORLD_HEIGHT,
-    levels: WORLD_LEVELS,
-    levelNames: [
-      'GF — Street & Alleys',
-      '1F — Upper Walkways',
-      '2F — Skybridge Level',
-      '3F — Megacity Roofs',
-    ],
-    districts,
-    tiles,
-    lights,
-    entities,
-    vehicles,
-    items,
-  };
+  return b1[0];
 }
+
+export function createWorld(): WorldData {
+  // Build surface & upper floors (0..3), then prepend B1 Underground Metro (z = 0) and shift surface z += 1!
+  const tiles: Tile[][][] = [];
+    for (let z = 0; z < WORLD_LEVELS - 1; z++) {
+      const level: Tile[][] = [];
+      for (let y = 0; y < WORLD_HEIGHT; y++) {
+        const row: Tile[] = [];
+        for (let x = 0; x < WORLD_WIDTH; x++) {
+          if (z === 0) {
+            const isMainAve = x >= 22 && x <= 33;
+            const isCrossStreet = y >= 33 && y <= 41;
+            if (isMainAve || isCrossStreet) {
+              row.push(roadTileAt(x, y));
+            } else {
+              row.push(sidewalkTile());
+            }
+          } else {
+            row.push(emptyTile());
+          }
+        }
+        level.push(row);
+      }
+      tiles.push(level);
+    }
+
+    const lights: LightSource[] = [];
+
+    // Streetlamps along Main Avenue (avoiding intersection y=32..42)
+    const aveLampYs = [6, 16, 27, 46, 57];
+    for (const ly of aveLampYs) {
+      for (const lx of [21, 34]) {
+        setTile(tiles, 0, lx, ly, streetlampTile());
+        lights.push({
+          x: lx,
+          y: ly,
+          z: 0,
+          radius: 8.5,
+          intensity: 1.0,
+          color: { r: 255, g: 248, b: 205 },
+        });
+      }
+    }
+
+    // Streetlamps along East-West Cross-Street (avoiding intersection x=20..35)
+    const crossLampXs = [7, 17, 43, 57, 71, 86, 100];
+    for (const lx of crossLampXs) {
+      for (const ly of [32, 42]) {
+        setTile(tiles, 0, lx, ly, streetlampTile());
+        lights.push({
+          x: lx,
+          y: ly,
+          z: 0,
+          radius: 8.0,
+          intensity: 0.95,
+          color: { r: 255, g: 244, b: 198 },
+        });
+      }
+    }
+
+    // Build all districts & multi-story structures
+    buildHotelGroundFloor(tiles, lights);
+    buildCapsuleFloor(tiles, lights, 1, true, true);
+    buildCapsuleFloor(tiles, lights, 2, true, true);
+    buildHotelRoof(tiles, lights);
+    buildWestAnnex(tiles, lights);
+    buildNorthEastSprawl(tiles, lights);
+    buildSouthWestBazaar(tiles, lights);
+    buildSouthEastSprawl(tiles, lights);
+
+    const districts: DistrictZone[] = [
+      { name: 'Capsule Hotel', x1: 8, y1: 7, x2: 18, y2: 28 },
+      { name: 'West Service Alley', x1: 0, y1: 5, x2: 7, y2: 31 },
+      { name: 'Neon Avenue', x1: 20, y1: 0, x2: 35, y2: 63 },
+      { name: 'Cross-Street Overpass', x1: 0, y1: 32, x2: 107, y2: 42 },
+      { name: 'Noodle & Ripperdoc Alleys', x1: 36, y1: 0, x2: 69, y2: 31 },
+      { name: 'Kowloon Megablock', x1: 70, y1: 0, x2: 107, y2: 31 },
+      { name: 'Night-Market Bazaar', x1: 0, y1: 43, x2: 20, y2: 63 },
+      { name: 'South Sprawl & Garage', x1: 36, y1: 43, x2: 107, y2: 63 },
+    ];
+
+    const entities: Entity[] = [
+      {
+        id: 'player',
+        name: 'You (@)',
+        description: 'A drifter waking up in a sterile capsule hotel with 5 Cryptos to your name.',
+        glyph: '@',
+        fg: { r: 255, g: 224, b: 64 },
+        x: 13,
+        y: 22,
+        z: 1,
+        kind: 'player',
+      },
+      {
+        id: 'receptionist',
+        name: 'Hotel Receptionist',
+        description: 'A tired night-shift clerk behind acrylic glass, eyes glowing from a neural HUD.',
+        glyph: 'h',
+        fg: { r: 72, g: 132, b: 255 },
+        x: 10,
+        y: 13,
+        z: 0,
+        kind: 'receptionist',
+        homeX: 10,
+        homeY: 13,
+        dialogue: [
+          'Receptionist: "Checkout is at 08:00. Another night costs 5 Cryptos."',
+          'Receptionist: "2nd floor has a skybridge straight across the avenue to the Ripperdoc."',
+          'Receptionist: "Back alleys east of the street are packed tight — watch your wallet."',
+        ],
+      },
+      {
+        id: 'ripperdoc',
+        name: 'Ripperdoc Vance',
+        description: 'A chrome-handed street surgeon calibrating an optical implant.',
+        glyph: 'd',
+        fg: { r: 90, g: 245, b: 255 },
+        x: 45,
+        y: 16,
+        z: 1,
+        kind: 'guest',
+        dialogue: [
+          'Ripperdoc: "Need new optics? Come back when you have more than 5 Cryptos."',
+          'Ripperdoc: "You can cut upstairs to the skybridge if you want to skip the street."',
+        ],
+      },
+      {
+        id: 'noodle-cook',
+        name: 'Ramen Chef',
+        description: 'Stirring boiling synth-broth beneath a buzzing amber neon sign.',
+        glyph: 'n',
+        fg: { r: 255, g: 185, b: 70 },
+        x: 41,
+        y: 2,
+        z: 0,
+        kind: 'guest',
+        dialogue: ['Ramen Chef: "Hot noodles! Best broth in Sector 4, only 2 Cryptos!"'],
+      },
+      {
+        id: 'citizen-1',
+        name: 'Street Citizen',
+        description: 'A rain-coated commuter hurrying beneath the sodium streetlamps.',
+        glyph: 'c',
+        fg: { r: 84, g: 235, b: 72 },
+        x: 6,
+        y: 11,
+        z: 0,
+        kind: 'citizen',
+        aiTimer: 0.4,
+      },
+      {
+        id: 'citizen-2',
+        name: 'Street Citizen',
+        description: 'A night-shift worker checking a holo-wristband.',
+        glyph: 'c',
+        fg: { r: 84, g: 235, b: 72 },
+        x: 19,
+        y: 26,
+        z: 0,
+        kind: 'citizen',
+        aiTimer: 0.9,
+      },
+      {
+        id: 'citizen-3',
+        name: 'Alley Courier',
+        description: 'A nimble data-courier weaving through the cramped back-alleys.',
+        glyph: 'c',
+        fg: { r: 84, g: 235, b: 72 },
+        x: 52,
+        y: 16,
+        z: 0,
+        kind: 'citizen',
+        aiTimer: 0.5,
+      },
+      {
+        id: 'citizen-4',
+        name: 'Bazaar Shopper',
+        description: 'Haggling over secondhand cyberdecks in the night market.',
+        glyph: 'c',
+        fg: { r: 84, g: 235, b: 72 },
+        x: 9,
+        y: 49,
+        z: 0,
+        kind: 'citizen',
+        aiTimer: 0.8,
+      },
+      {
+        id: 'citizen-5',
+        name: 'Megablock Resident',
+        description: 'Smoking beneath the flickering courtyard lamp.',
+        glyph: 'c',
+        fg: { r: 100, g: 225, b: 145 },
+        x: 87,
+        y: 17,
+        z: 0,
+        kind: 'citizen',
+        aiTimer: 1.1,
+      },
+      {
+        id: 'drone-1',
+        name: 'Traffic Drone',
+        description: 'A hovering municipal sensor drone monitoring street traffic.',
+        glyph: '◄',
+        fg: { r: 235, g: 242, b: 248 },
+        x: 36,
+        y: 21,
+        z: 0,
+        kind: 'drone',
+        aiTimer: 0.7,
+      },
+      {
+        id: 'guest-2f',
+        name: 'Sleepless Guest',
+        description: 'A fellow capsule tenant pacing the 2nd floor corridor.',
+        glyph: 'c',
+        fg: { r: 100, g: 215, b: 195 },
+        x: 13,
+        y: 16,
+        z: 2,
+        kind: 'guest',
+        aiTimer: 1.2,
+      },
+      // Hostile Cyberpunk Enemies
+      {
+        id: 'punk-annex-1f',
+        name: 'Street Punk',
+        description: 'A twitchy alley mugger clutching a rusty switchblade.',
+        glyph: 'p',
+        fg: { r: 255, g: 122, b: 68 },
+        x: 3,
+        y: 11,
+        z: 1,
+        kind: 'enemy',
+        hostile: true,
+        hp: 22,
+        maxHp: 22,
+        attack: 7,
+        defense: 1,
+        aggroRange: 9,
+        lootCryptos: 8,
+      },
+      {
+        id: 'punk-alley-w',
+        name: 'Street Punk',
+        description: 'A neon-mohawked scavenger prowling the narrow service alley.',
+        glyph: 'p',
+        fg: { r: 255, g: 122, b: 68 },
+        x: 6,
+        y: 22,
+        z: 0,
+        kind: 'enemy',
+        hostile: true,
+        hp: 22,
+        maxHp: 22,
+        attack: 7,
+        defense: 1,
+        aggroRange: 8,
+        lootCryptos: 8,
+      },
+      {
+        id: 'punk-alley-e',
+        name: 'Street Punk',
+        description: 'A back-alley pickpocket waiting in the shadows.',
+        glyph: 'p',
+        fg: { r: 255, g: 122, b: 68 },
+        x: 52,
+        y: 15,
+        z: 0,
+        kind: 'enemy',
+        hostile: true,
+        hp: 24,
+        maxHp: 24,
+        attack: 8,
+        defense: 1,
+        aggroRange: 8,
+        lootCryptos: 10,
+      },
+      {
+        id: 'ganger-arcade',
+        name: 'Chrome Ganger',
+        description: 'A heavily augmented syndicate enforcer with glowing red optics.',
+        glyph: 'g',
+        fg: { r: 255, g: 68, b: 78 },
+        x: 61,
+        y: 16,
+        z: 0,
+        kind: 'enemy',
+        hostile: true,
+        hp: 34,
+        maxHp: 34,
+        attack: 10,
+        defense: 3,
+        aggroRange: 9,
+        lootCryptos: 15,
+      },
+      {
+        id: 'ganger-bazaar',
+        name: 'Chrome Ganger',
+        description: 'A black-market muscle extorting night-market stallholders.',
+        glyph: 'g',
+        fg: { r: 255, g: 68, b: 78 },
+        x: 10,
+        y: 50,
+        z: 0,
+        kind: 'enemy',
+        hostile: true,
+        hp: 34,
+        maxHp: 34,
+        attack: 10,
+        defense: 3,
+        aggroRange: 9,
+        lootCryptos: 15,
+      },
+      {
+        id: 'drone-roof',
+        name: 'Rogue Security Drone',
+        description: 'A glitching corporate turret drone guarding the hotel rooftop.',
+        glyph: 'D',
+        fg: { r: 255, g: 64, b: 148 },
+        x: 13,
+        y: 19,
+        z: 3,
+        kind: 'enemy',
+        hostile: true,
+        hp: 28,
+        maxHp: 28,
+        attack: 9,
+        defense: 4,
+        aggroRange: 10,
+        lootCryptos: 20,
+      },
+      {
+        id: 'drone-skybridge',
+        name: 'Rogue Security Drone',
+        description: 'A malfunctioning patrol drone sparking near the 2F skybridge.',
+        glyph: 'D',
+        fg: { r: 255, g: 64, b: 148 },
+        x: 39,
+        y: 13,
+        z: 2,
+        kind: 'enemy',
+        hostile: true,
+        hp: 28,
+        maxHp: 28,
+        attack: 9,
+        defense: 4,
+        aggroRange: 10,
+        lootCryptos: 20,
+      },
+      {
+        id: 'ganger-kowloon',
+        name: 'Chrome Ganger',
+        description: 'A triad enforcer patrolling the damp Kowloon courtyard.',
+        glyph: 'g',
+        fg: { r: 255, g: 68, b: 78 },
+        x: 86,
+        y: 14,
+        z: 0,
+        kind: 'enemy',
+        hostile: true,
+        hp: 36,
+        maxHp: 36,
+        attack: 11,
+        defense: 3,
+        aggroRange: 9,
+        lootCryptos: 18,
+      },
+      {
+        id: 'psycho-kowloon',
+        name: 'Cyber-Psycho',
+        description: 'An overclocked chrome nightmare twitching with unstable combat implants.',
+        glyph: 'X',
+        fg: { r: 255, g: 38, b: 86 },
+        x: 75,
+        y: 16,
+        z: 1,
+        kind: 'enemy',
+        hostile: true,
+        hp: 55,
+        maxHp: 55,
+        attack: 14,
+        defense: 5,
+        aggroRange: 11,
+        lootCryptos: 40,
+      },
+    ];
+
+    // Vehicles: Autonomous Taxi, Corp-Cruiser (flashing siren), Heavy Cargo Truck, and Cyber-Bikes
+    const vehicles: Vehicle[] = [
+      {
+        id: 'taxi-n1',
+        kind: 'taxi',
+        name: 'Kuroda Autonomous Taxi',
+        description: 'A yellow-trimmed autonomous cab gliding north along wet asphalt.',
+        x: 24,
+        y: 23,
+        z: 0,
+        width: 3,
+        height: 5,
+        dx: 0,
+        dy: -1,
+        speed: 3.2,
+        bodyColor: { r: 225, g: 215, b: 145 },
+        chassisBg: { r: 42, g: 40, b: 28 },
+        glassColor: { r: 120, g: 168, b: 195 },
+        trimColor: { r: 255, g: 218, b: 58 },
+      },
+      {
+        id: 'cruiser-s1',
+        kind: 'cruiser',
+        name: 'NCPD Corp-Cruiser',
+        description: 'An armored interceptor patrolling southbound with flashing red and blue sirens.',
+        x: 29,
+        y: 5,
+        z: 0,
+        width: 3,
+        height: 5,
+        dx: 0,
+        dy: 1,
+        speed: 3.5,
+        bodyColor: { r: 175, g: 195, b: 220 },
+        chassisBg: { r: 24, g: 30, b: 48 },
+        glassColor: { r: 95, g: 140, b: 185 },
+        trimColor: { r: 255, g: 64, b: 78 },
+      },
+      {
+        id: 'bike-n2',
+        kind: 'bike',
+        name: 'Kusanagi Cyber-Bike',
+        description: 'A razor-thin neon streetbike weaving north at high speed.',
+        x: 25,
+        y: 52,
+        z: 0,
+        width: 1,
+        height: 3,
+        dx: 0,
+        dy: -1,
+        speed: 6.2,
+        bodyColor: { r: 255, g: 76, b: 205 },
+        chassisBg: { r: 48, g: 18, b: 42 },
+        glassColor: { r: 140, g: 245, b: 255 },
+        trimColor: { r: 255, g: 110, b: 220 },
+      },
+      {
+        id: 'truck-w1',
+        kind: 'truck',
+        name: 'Arasaka Heavy Hauler',
+        description: 'A massive armored freight truck rumbling west across the sprawl.',
+        x: 74,
+        y: 34,
+        z: 0,
+        width: 7,
+        height: 3,
+        dx: -1,
+        dy: 0,
+        speed: 2.3,
+        bodyColor: { r: 185, g: 192, b: 202 },
+        chassisBg: { r: 34, g: 38, b: 46 },
+        glassColor: { r: 115, g: 165, b: 190 },
+        trimColor: { r: 240, g: 175, b: 68 },
+      },
+      {
+        id: 'bike-e1',
+        kind: 'bike',
+        name: 'Akira Lightcycle',
+        description: 'A blazing cyan cyber-bike tearing eastbound down the cross-street.',
+        x: 8,
+        y: 39,
+        z: 0,
+        width: 3,
+        height: 1,
+        dx: 1,
+        dy: 0,
+        speed: 6.8,
+        bodyColor: { r: 72, g: 240, b: 255 },
+        chassisBg: { r: 16, g: 44, b: 54 },
+        glassColor: { r: 180, g: 250, b: 255 },
+        trimColor: { r: 72, g: 240, b: 255 },
+      },
+    ];
+
+    const items: WorldItem[] = [
+      {
+        x: 11,
+        y: 22,
+        z: 1,
+        item: {
+          id: 'credchip-start',
+          name: 'Credchip (10 Cryptos)',
+          description: 'A scratched plastic credstick left on your capsule bunk. Worth 10 Cryptos.',
+          glyph: '$',
+          fg: { r: 255, g: 220, b: 64 },
+          category: 'currency',
+          cryptoValue: 10,
+        },
+      },
+      {
+        x: 13,
+        y: 20,
+        z: 1,
+        item: {
+          id: 'neon-trenchcoat',
+          name: 'Neon Trenchcoat',
+          description: 'Rainproof synthetic trenchcoat with light kevlar lining (+2 Defense).',
+          glyph: '[',
+          fg: { r: 195, g: 130, b: 255 },
+          category: 'armor',
+          defenseBonus: 2,
+        },
+      },
+      {
+        x: 15,
+        y: 10,
+        z: 1,
+        item: {
+          id: 'synth-stim-1f',
+          name: 'Synth-Stim',
+          description: 'Disposable auto-injector of street adrenaline (+25 HP).',
+          glyph: '!',
+          fg: { r: 88, g: 245, b: 120 },
+          category: 'consumable',
+          healHp: 25,
+        },
+      },
+      {
+        x: 15,
+        y: 24,
+        z: 0,
+        item: {
+          id: 'shock-baton',
+          name: 'Shock Baton',
+          description: 'Compact stun baton humming with static charge (+3 Attack).',
+          glyph: '/',
+          fg: { r: 92, g: 225, b: 255 },
+          category: 'weapon',
+          attackBonus: 3,
+        },
+      },
+      {
+        x: 11,
+        y: 24,
+        z: 3,
+        item: {
+          id: 'monowire-blade',
+          name: 'Monowire Blade',
+          description: 'Razor-sharp corporate prototype blade hidden on the rooftop (+5 Attack).',
+          glyph: '/',
+          fg: { r: 255, g: 95, b: 205 },
+          category: 'weapon',
+          attackBonus: 5,
+        },
+      },
+      {
+        x: 44,
+        y: 4,
+        z: 0,
+        item: {
+          id: 'ramen-bowl',
+          name: 'Hot Ramen Bowl',
+          description: 'Steaming synthetic miso noodles with chili oil (+30 HP).',
+          glyph: '%',
+          fg: { r: 255, g: 175, b: 68 },
+          category: 'consumable',
+          healHp: 30,
+        },
+      },
+      {
+        x: 47,
+        y: 18,
+        z: 1,
+        item: {
+          id: 'subdermal-kevlar',
+          name: 'Subdermal Kevlar',
+          description: 'Military-grade ballistic weave vest (+4 Defense).',
+          glyph: '[',
+          fg: { r: 110, g: 185, b: 255 },
+          category: 'armor',
+          defenseBonus: 4,
+        },
+      },
+      {
+        x: 41,
+        y: 16,
+        z: 1,
+        item: {
+          id: 'med-injector',
+          name: 'Med-Injector',
+          description: 'Clinical-grade trauma nano-gel injector (+45 HP).',
+          glyph: '!',
+          fg: { r: 80, g: 255, b: 175 },
+          category: 'consumable',
+          healHp: 45,
+        },
+      },
+      {
+        x: 62,
+        y: 12,
+        z: 0,
+        item: {
+          id: 'credchip-arcade',
+          name: 'Encrypted Credchip (25 Cryptos)',
+          description: 'A high-limit arcade payout chip worth 25 Cryptos.',
+          glyph: '$',
+          fg: { r: 255, g: 220, b: 64 },
+          category: 'currency',
+          cryptoValue: 25,
+        },
+      },
+      {
+        x: 89,
+        y: 14,
+        z: 0,
+        item: {
+          id: 'corp-shard',
+          name: 'Corp Data Shard',
+          description: 'An encrypted Arasaka memory shard humming faintly in the courtyard.',
+          glyph: '?',
+          fg: { r: 95, g: 235, b: 255 },
+          category: 'keycard',
+        },
+      },
+      {
+        x: 9,
+        y: 48,
+        z: 0,
+        item: {
+          id: 'bazaar-stim',
+          name: 'Street Stimpack',
+          description: 'Unlabeled night-market booster vial (+35 HP).',
+          glyph: '!',
+          fg: { r: 88, g: 245, b: 120 },
+          category: 'consumable',
+          healHp: 35,
+        },
+      },
+    ];
+
+    // Shift all surface/upper-floor coordinates up by +1 so z = 0 is B1 Underground Metro
+    for (const l of lights) l.z += 1;
+    for (const e of entities) e.z += 1;
+    for (const v of vehicles) v.z += 1;
+    for (const it of items) it.z += 1;
+
+    const b1Tiles = buildSubwayStation(lights, entities, vehicles, items);
+    tiles.unshift(b1Tiles);
+
+    return {
+      width: WORLD_WIDTH,
+      height: WORLD_HEIGHT,
+      levels: WORLD_LEVELS,
+      levelNames: [
+        'B1 — Undercity Metro',
+        'GF — Street & Alleys',
+        '1F — Upper Walkways',
+        '2F — Skybridge Level',
+        '3F — Megacity Roofs',
+      ],
+      districts,
+      tiles,
+      lights,
+      entities,
+      vehicles,
+      items,
+    };
+  }

@@ -3,7 +3,7 @@ import { computeLighting, TileLight } from './lighting';
 import { RainSystem } from './rain';
 import { AsciiRenderer, CellInspection } from './renderer';
 import { Entity, Item, LogMessage, PlayerStats, Vehicle, WorldData } from './types';
-import { createWorld } from './world';
+import { createWorld, PLAYER_START_Z } from './world';
 
 export class NeonDystopiaGame {
   private world: WorldData;
@@ -86,6 +86,9 @@ export class NeonDystopiaGame {
   }
 
   private getDistrictAt(x: number, y: number): string {
+    if (this.player && this.player.z === 0) {
+      return 'Undercity Metro (B1)';
+    }
     for (const d of this.world.districts) {
       if (x >= d.x1 && x <= d.x2 && y >= d.y1 && y <= d.y2) {
         return d.name;
@@ -438,7 +441,7 @@ export class NeonDystopiaGame {
     this.stats.hp = this.stats.maxHp;
     p.x = 13;
     p.y = 22;
-    p.z = 1;
+    p.z = PLAYER_START_Z;
     this.currentDistrict = this.getDistrictAt(p.x, p.y);
     this.fov.compute(this.world, p.x, p.y, p.z);
     this.renderStats();
@@ -494,6 +497,7 @@ export class NeonDystopiaGame {
     p.x = destX;
     p.y = destY;
     p.z = targetZ;
+    this.currentDistrict = this.getDistrictAt(p.x, p.y);
     this.fov.compute(this.world, p.x, p.y, p.z);
 
     this.addLog(`You move to ${this.world.levelNames[targetZ]}.`, 'highlight');

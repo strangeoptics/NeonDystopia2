@@ -163,6 +163,29 @@ export class AsciiRenderer {
     const sirenRed = Math.floor(timeSec * 4) % 2 === 0;
     const isVert = vehicle.dy !== 0;
 
+    // 0. Underground Cyberpunk Metro Train (16x3 horizontal multi-car express)
+    if (vehicle.kind === 'train') {
+      const fx = vehicle.dx < 0 ? localX : vehicle.width - 1 - localX;
+      const isEdge = localY === 0 || localY === vehicle.height - 1;
+      if (fx === 0) {
+        if (isEdge) return { glyph: 'o', color: { r: 175, g: 248, b: 255 }, bg: vehicle.chassisBg, emissive: true };
+        return { glyph: vehicle.dx < 0 ? '◄' : '►', color: vehicle.bodyColor, bg: vehicle.chassisBg, emissive: true };
+      }
+      if (fx === vehicle.width - 1) {
+        if (isEdge) return { glyph: '▪', color: C_TAILLIGHT, bg: vehicle.chassisBg, emissive: true };
+        return { glyph: '│', color: vehicle.bodyColor, bg: vehicle.chassisBg };
+      }
+      // Coupler joints between train cars
+      if (fx === 5 || fx === 10) {
+        return { glyph: isEdge ? '─' : '╬', color: vehicle.trimColor, bg: vehicle.chassisBg };
+      }
+      if (isEdge) {
+        return { glyph: '═', color: vehicle.bodyColor, bg: vehicle.chassisBg };
+      }
+      // Lit passenger windows
+      return { glyph: '▒', color: vehicle.glassColor, bg: vehicle.chassisBg, emissive: true };
+    }
+
     // 1. Cyber-Bike (1x3 vertical or 3x1 horizontal)
     if (vehicle.kind === 'bike') {
       if (isVert) {
