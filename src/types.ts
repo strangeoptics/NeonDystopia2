@@ -91,9 +91,34 @@ export interface Vehicle {
   trimColor: RGB;
 }
 
+export type ItemCategory = 'consumable' | 'weapon' | 'armor' | 'currency' | 'keycard' | 'junk';
+
+export interface Item {
+  id: string;
+  name: string;
+  description: string;
+  glyph: string;
+  fg: RGB;
+  category: ItemCategory;
+  healHp?: number;
+  attackBonus?: number;
+  defenseBonus?: number;
+  cryptoValue?: number;
+  equipped?: boolean;
+}
+
+export interface WorldItem {
+  item: Item;
+  x: number;
+  y: number;
+  z: number;
+}
+
 export interface PlayerStats {
   hp: number;
   maxHp: number;
+  baseAttack: number;
+  baseDefense: number;
   attack: number;
   defense: number;
   cryptos: number;
@@ -122,4 +147,5 @@ export interface WorldData {
   lights: LightSource[];
   entities: Entity[];
   vehicles: Vehicle[];
+  items: WorldItem[];
 }

@@ -1,7 +1,7 @@
 import { FovSystem } from './fov';
 import { computeLighting, TileLight } from './lighting';
 import { AsciiRenderer, CellInspection } from './renderer';
-import { Entity, LogMessage, PlayerStats, Vehicle, WorldData } from './types';
+import { Entity, Item, LogMessage, PlayerStats, Vehicle, WorldData } from './types';
 import { createWorld } from './world';
 
 export class NeonDystopiaGame {
@@ -10,6 +10,7 @@ export class NeonDystopiaGame {
   private fov: FovSystem;
   private lightMap: TileLight[][][];
   private stats: PlayerStats;
+  private inventory: Item[] = [];
   private logs: LogMessage[] = [];
   private hoverTile: { x: number; y: number } | null = null;
   private lastTime = 0;
@@ -21,6 +22,7 @@ export class NeonDystopiaGame {
   private container: HTMLElement;
   private statsBody: HTMLElement;
   private levelBody: HTMLElement;
+  private inventoryBody: HTMLElement;
   private logEl: HTMLElement;
   private mouseviewEl: HTMLElement;
 
@@ -30,6 +32,7 @@ export class NeonDystopiaGame {
     this.container = document.getElementById('viewport-container') as HTMLElement;
     this.statsBody = document.getElementById('stats-body') as HTMLElement;
     this.levelBody = document.getElementById('level-body') as HTMLElement;
+    this.inventoryBody = document.getElementById('inventory-body') as HTMLElement;
     this.logEl = document.getElementById('log-messages') as HTMLElement;
     this.mouseviewEl = document.getElementById('mouseview-content') as HTMLElement;
 
@@ -38,10 +41,23 @@ export class NeonDystopiaGame {
     this.stats = {
       hp: 100,
       maxHp: 100,
+      baseAttack: 10,
+      baseDefense: 5,
       attack: 10,
       defense: 5,
       cryptos: 5,
     };
+
+    this.inventory = [
+      {
+        id: 'hotel-keycard',
+        name: 'Capsule Keycard',
+        description: 'Keycard for Pod 1F-05 at the Capsule Hotel.',
+        glyph: '≡',
+        fg: { r: 92, g: 225, b: 255 },
+        category: 'keycard',
+      },
+    ];
 
     this.handleResize();
     this.fov.compute(this.world, this.player.x, this.player.y, this.player.z);
@@ -50,11 +66,12 @@ export class NeonDystopiaGame {
     this.currentDistrict = this.getDistrictAt(this.player.x, this.player.y);
 
     this.addLog('You wake up. The room is depressing, tiny and sterile. You remember ... a capsule hotel.');
-    this.addLog('Explore the cramped megacity sprawl: alleys, skybridges, Kowloon tenements & night market.', 'info');
+    this.addLog('Press G to pick up items, 1-9 (or click) to use/equip, F to toggle FOV.', 'info');
 
     this.bindEvents(canvas);
     this.renderStats();
     this.renderLevelPanel();
+    this.renderInventory();
     this.renderMouseview(null);
 
     requestAnimationFrame((ts) => this.loop(ts));
@@ -132,12 +149,18 @@ export class NeonDystopiaGame {
     } else if (key === 'e' || key === 'E' || key === 'Enter') {
       this.tryUseStairs('auto');
       return true;
+    } else if (key === 'g' || key === 'G') {
+      this.tryPickupItem();
+      return true;
+    } else if (key >= '1' && key <= '9') {
+      this.useOrEquipInventorySlot(parseInt(key, 10) - 1);
+      return true;
     } else if (key === 'f' || key === 'F') {
       this.fov.enabled = !this.fov.enabled;
       this.addLog(`Field of View ${this.fov.enabled ? 'ENABLED' : 'DISABLED (Full Map)'}.`, 'info');
       this.renderLevelPanel();
       return true;
-    } else if (key === ' ' || key === '5') {
+    } else if (key === ' ') {
       this.addLog('You pause and listen to the hum of neon signs and distant traffic.');
       return true;
     } else {
@@ -238,6 +261,11 @@ export class NeonDystopiaGame {
     }
     this.renderLevelPanel();
 
+    const groundItem = this.world.items.find((it) => it.z === p.z && it.x === p.x && it.y === p.y);
+    if (groundItem) {
+      this.addLog(`You see ${groundItem.item.name} here. Press G to pick up.`, 'info');
+    }
+
     if (tile.kind === 'stairs_up') {
       this.addLog('Stairs leading UP. Press < or E to go up a floor.', 'info');
     } else if (tile.kind === 'stairs_down') {
@@ -299,6 +327,102 @@ export class NeonDystopiaGame {
 
     this.addLog(`You move to ${this.world.levelNames[targetZ]}.`, 'highlight');
     this.renderLevelPanel();
+  }
+
+  private recomputeStats(): void {
+    let atk = this.stats.baseAttack;
+    let def = this.stats.baseDefense;
+    for (const item of this.inventory) {
+      if (item.equipped) {
+        if (item.attackBonus) atk += item.attackBonus;
+        if (item.defenseBonus) def += item.defenseBonus;
+      }
+    }
+    this.stats.attack = atk;
+    this.stats.defense = def;
+    this.renderStats();
+  }
+
+  private tryPickupItem(): void {
+    const p = this.player;
+    const idx = this.world.items.findIndex((it) => it.z === p.z && it.x === p.x && it.y === p.y);
+    if (idx === -1) {
+      this.addLog('There is nothing here to pick up.');
+      return;
+    }
+
+    const found = this.world.items[idx];
+    this.world.items.splice(idx, 1);
+
+    if (found.item.category === 'currency' && found.item.cryptoValue) {
+      this.stats.cryptos += found.item.cryptoValue;
+      this.renderStats();
+      this.addLog(`Picked up ${found.item.name}. (+${found.item.cryptoValue} Cryptos)`, 'highlight');
+      return;
+    }
+
+    if (this.inventory.length >= 9) {
+      this.world.items.push(found);
+      this.addLog('Your inventory is full (max 9 items). Drop something first.', 'highlight');
+      return;
+    }
+
+    this.inventory.push(found.item);
+    this.renderInventory();
+    this.addLog(`Picked up ${found.item.name}.`, 'highlight');
+  }
+
+  private useOrEquipInventorySlot(slotIdx: number): void {
+    const item = this.inventory[slotIdx];
+    if (!item) return;
+
+    if (item.category === 'consumable' && item.healHp) {
+      const before = this.stats.hp;
+      this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + item.healHp);
+      const gained = this.stats.hp - before;
+      this.inventory.splice(slotIdx, 1);
+      this.renderStats();
+      this.renderInventory();
+      if (gained > 0) {
+        this.addLog(`Used ${item.name} (+${gained} HP).`, 'highlight');
+      } else {
+        this.addLog(`Used ${item.name}. You were already at full HP.`, 'info');
+      }
+      return;
+    }
+
+    if (item.category === 'weapon' || item.category === 'armor') {
+      if (item.equipped) {
+        item.equipped = false;
+        this.addLog(`Unequipped ${item.name}.`, 'info');
+      } else {
+        // Unequip any other item in the same equipment slot
+        for (const other of this.inventory) {
+          if (other.category === item.category && other.equipped) {
+            other.equipped = false;
+          }
+        }
+        item.equipped = true;
+        this.addLog(`Equipped ${item.name}.`, 'highlight');
+      }
+      this.recomputeStats();
+      this.renderInventory();
+      return;
+    }
+
+    this.addLog(`${item.name}: ${item.description}`, 'info');
+  }
+
+  private dropInventorySlot(slotIdx: number): void {
+    const item = this.inventory[slotIdx];
+    if (!item) return;
+    const p = this.player;
+    item.equipped = false;
+    this.inventory.splice(slotIdx, 1);
+    this.world.items.push({ item, x: p.x, y: p.y, z: p.z });
+    this.recomputeStats();
+    this.renderInventory();
+    this.addLog(`Dropped ${item.name}.`, 'info');
   }
 
   private isOccupiedByVehicle(x: number, y: number, z: number): Vehicle | undefined {
@@ -475,9 +599,65 @@ export class NeonDystopiaGame {
       <div style="height:6px"></div>
       <div class="key-row"><span>Move</span><span class="key-cap">WASD / Arrows</span></div>
       <div class="key-row"><span>Stairs</span><span class="key-cap">&lt; / &gt; or E</span></div>
-      <div class="key-row"><span>Open / Talk</span><span class="key-cap">Bump into</span></div>
+      <div class="key-row"><span>Pickup / Use</span><span class="key-cap">G / 1-9</span></div>
       <div class="key-row"><span>FOV</span><span class="key-cap">F (${this.fov.enabled ? 'ON' : 'OFF'})</span></div>
     `;
+  }
+
+  private renderInventory(): void {
+    this.inventoryBody.innerHTML = '';
+    if (this.inventory.length === 0) {
+      this.inventoryBody.innerHTML = `<div class="inv-empty">Empty — press G on items to grab.</div>`;
+      return;
+    }
+
+    this.inventory.forEach((item, idx) => {
+      const row = document.createElement('div');
+      row.className = 'inv-row';
+      row.title = `${item.description} (Click or press ${idx + 1} to use/equip)`;
+
+      const slot = document.createElement('span');
+      slot.className = 'inv-slot';
+      slot.textContent = `${idx + 1}.`;
+
+      const glyph = document.createElement('span');
+      glyph.className = 'inv-glyph';
+      glyph.textContent = item.glyph;
+      glyph.style.color = `rgb(${item.fg.r}, ${item.fg.g}, ${item.fg.b})`;
+
+      const name = document.createElement('span');
+      name.className = 'inv-name';
+      name.textContent = item.name;
+
+      row.appendChild(slot);
+      row.appendChild(glyph);
+      row.appendChild(name);
+
+      if (item.equipped) {
+        const badge = document.createElement('span');
+        badge.className = 'inv-badge';
+        badge.textContent = '[E]';
+        row.appendChild(badge);
+      }
+
+      const dropBtn = document.createElement('button');
+      dropBtn.className = 'inv-drop';
+      dropBtn.textContent = 'x';
+      dropBtn.title = `Drop ${item.name}`;
+      dropBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        this.dropInventorySlot(idx);
+      });
+      row.appendChild(dropBtn);
+
+      row.addEventListener('click', () => this.useOrEquipInventorySlot(idx));
+      this.inventoryBody.appendChild(row);
+    });
+
+    const hint = document.createElement('div');
+    hint.className = 'inv-hint';
+    hint.textContent = 'Click or 1-9: Use/Equip · x: Drop';
+    this.inventoryBody.appendChild(hint);
   }
 
   private renderLogs(): void {
@@ -534,6 +714,9 @@ export class NeonDystopiaGame {
     } else if (info.entity) {
       title = info.entity.name;
       desc = info.entity.description;
+    } else if (info.item) {
+      title = info.item.item.name;
+      desc = `${info.item.item.description} (Stand on tile & press G)`;
     }
 
     this.mouseviewEl.innerHTML = `

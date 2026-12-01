@@ -108,6 +108,89 @@ body {
   font-size: 12px;
 }
 
+#inventory-panel {
+  padding: 8px 10px 10px 10px;
+  font-size: 12px;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.inventory-body {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.inv-empty {
+  color: var(--text-dim);
+  font-style: italic;
+}
+
+.inv-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 4px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  line-height: 1.25;
+}
+
+.inv-row:hover {
+  background-color: #464a49;
+  border-color: #6b7673;
+}
+
+.inv-slot {
+  color: var(--text-dim);
+  min-width: 14px;
+}
+
+.inv-glyph {
+  font-weight: bold;
+  min-width: 12px;
+  text-align: center;
+}
+
+.inv-name {
+  flex: 1;
+  color: var(--text-main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inv-badge {
+  color: var(--accent-yellow);
+  font-size: 11px;
+  font-weight: bold;
+}
+
+.inv-drop {
+  background: transparent;
+  border: 1px solid #6b7673;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 0 4px;
+  cursor: pointer;
+}
+
+.inv-drop:hover {
+  color: #ff6b6b;
+  border-color: #ff6b6b;
+}
+
+.inv-hint {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
 .level-body {
   line-height: 1.5;
   color: var(--text-dim);

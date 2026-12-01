@@ -1,4 +1,4 @@
-import { DistrictZone, Entity, LightSource, RGB, Tile, TileKind, Vehicle, WorldData } from './types';
+import { DistrictZone, Entity, LightSource, RGB, Tile, TileKind, Vehicle, WorldData, WorldItem } from './types';
 
 export const WORLD_WIDTH = 108;
 export const WORLD_HEIGHT = 64;
@@ -1286,6 +1286,162 @@ export function createWorld(): WorldData {
     },
   ];
 
+  const items: WorldItem[] = [
+    {
+      x: 11,
+      y: 22,
+      z: 1,
+      item: {
+        id: 'credchip-start',
+        name: 'Credchip (10 Cryptos)',
+        description: 'A scratched plastic credstick left on your capsule bunk. Worth 10 Cryptos.',
+        glyph: '$',
+        fg: { r: 255, g: 220, b: 64 },
+        category: 'currency',
+        cryptoValue: 10,
+      },
+    },
+    {
+      x: 13,
+      y: 20,
+      z: 1,
+      item: {
+        id: 'neon-trenchcoat',
+        name: 'Neon Trenchcoat',
+        description: 'Rainproof synthetic trenchcoat with light kevlar lining (+2 Defense).',
+        glyph: '[',
+        fg: { r: 195, g: 130, b: 255 },
+        category: 'armor',
+        defenseBonus: 2,
+      },
+    },
+    {
+      x: 15,
+      y: 10,
+      z: 1,
+      item: {
+        id: 'synth-stim-1f',
+        name: 'Synth-Stim',
+        description: 'Disposable auto-injector of street adrenaline (+25 HP).',
+        glyph: '!',
+        fg: { r: 88, g: 245, b: 120 },
+        category: 'consumable',
+        healHp: 25,
+      },
+    },
+    {
+      x: 15,
+      y: 24,
+      z: 0,
+      item: {
+        id: 'shock-baton',
+        name: 'Shock Baton',
+        description: 'Compact stun baton humming with static charge (+3 Attack).',
+        glyph: '/',
+        fg: { r: 92, g: 225, b: 255 },
+        category: 'weapon',
+        attackBonus: 3,
+      },
+    },
+    {
+      x: 11,
+      y: 24,
+      z: 3,
+      item: {
+        id: 'monowire-blade',
+        name: 'Monowire Blade',
+        description: 'Razor-sharp corporate prototype blade hidden on the rooftop (+5 Attack).',
+        glyph: '/',
+        fg: { r: 255, g: 95, b: 205 },
+        category: 'weapon',
+        attackBonus: 5,
+      },
+    },
+    {
+      x: 44,
+      y: 4,
+      z: 0,
+      item: {
+        id: 'ramen-bowl',
+        name: 'Hot Ramen Bowl',
+        description: 'Steaming synthetic miso noodles with chili oil (+30 HP).',
+        glyph: '%',
+        fg: { r: 255, g: 175, b: 68 },
+        category: 'consumable',
+        healHp: 30,
+      },
+    },
+    {
+      x: 47,
+      y: 18,
+      z: 1,
+      item: {
+        id: 'subdermal-kevlar',
+        name: 'Subdermal Kevlar',
+        description: 'Military-grade ballistic weave vest (+4 Defense).',
+        glyph: '[',
+        fg: { r: 110, g: 185, b: 255 },
+        category: 'armor',
+        defenseBonus: 4,
+      },
+    },
+    {
+      x: 41,
+      y: 16,
+      z: 1,
+      item: {
+        id: 'med-injector',
+        name: 'Med-Injector',
+        description: 'Clinical-grade trauma nano-gel injector (+45 HP).',
+        glyph: '!',
+        fg: { r: 80, g: 255, b: 175 },
+        category: 'consumable',
+        healHp: 45,
+      },
+    },
+    {
+      x: 62,
+      y: 12,
+      z: 0,
+      item: {
+        id: 'credchip-arcade',
+        name: 'Encrypted Credchip (25 Cryptos)',
+        description: 'A high-limit arcade payout chip worth 25 Cryptos.',
+        glyph: '$',
+        fg: { r: 255, g: 220, b: 64 },
+        category: 'currency',
+        cryptoValue: 25,
+      },
+    },
+    {
+      x: 89,
+      y: 14,
+      z: 0,
+      item: {
+        id: 'corp-shard',
+        name: 'Corp Data Shard',
+        description: 'An encrypted Arasaka memory shard humming faintly in the courtyard.',
+        glyph: '?',
+        fg: { r: 95, g: 235, b: 255 },
+        category: 'keycard',
+      },
+    },
+    {
+      x: 9,
+      y: 48,
+      z: 0,
+      item: {
+        id: 'bazaar-stim',
+        name: 'Street Stimpack',
+        description: 'Unlabeled night-market booster vial (+35 HP).',
+        glyph: '!',
+        fg: { r: 88, g: 245, b: 120 },
+        category: 'consumable',
+        healHp: 35,
+      },
+    },
+  ];
+
   return {
     width: WORLD_WIDTH,
     height: WORLD_HEIGHT,
@@ -1301,5 +1457,6 @@ export function createWorld(): WorldData {
     lights,
     entities,
     vehicles,
+    items,
   };
 }

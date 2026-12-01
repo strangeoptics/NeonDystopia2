@@ -1,6 +1,6 @@
 import { FovSystem, Visibility } from './fov';
 import { shadeColor, TileLight, ViewportBounds } from './lighting';
-import { Entity, RGB, Tile, Vehicle, WorldData } from './types';
+import { Entity, RGB, Tile, Vehicle, WorldData, WorldItem } from './types';
 
 export interface CellInspection {
   x: number;
@@ -9,6 +9,7 @@ export interface CellInspection {
   depthDelta: number;
   visibility: Visibility;
   tile: Tile;
+  item?: WorldItem;
   entity?: Entity;
   vehicle?: Vehicle;
   lightLevel: number;
@@ -109,6 +110,7 @@ export class AsciiRenderer {
     if (!light) return null;
 
     const visibility = fov.getVisibility(foundZ, x, y);
+    const item = visibility === 2 ? world.items.find((it) => it.z === foundZ && it.x === x && it.y === y) : undefined;
     const entity =
       visibility === 2 ? world.entities.find((e) => e.z === foundZ && e.x === x && e.y === y) : undefined;
     const vehicle =
@@ -127,6 +129,7 @@ export class AsciiRenderer {
       depthDelta: viewZ - foundZ,
       visibility,
       tile,
+      item,
       entity,
       vehicle,
       lightLevel: light.level,
@@ -325,6 +328,11 @@ export class AsciiRenderer {
       entityByKey.set(`${ent.z},${ent.x},${ent.y}`, ent);
     }
 
+    const itemByKey = new Map<string, WorldItem>();
+    for (const it of world.items) {
+      itemByKey.set(`${it.z},${it.x},${it.y}`, it);
+    }
+
     for (let row = 0; row < this.viewRows; row++) {
       const y = this.camY + row;
       if (y >= world.height) continue;
@@ -410,6 +418,14 @@ export class AsciiRenderer {
           const isPlayer = ent.kind === 'player';
           ctx.fillStyle = shadeColor(ent.fg, light, depthDelta, isPlayer);
           ctx.fillText(ent.glyph, px, py);
+          continue;
+        }
+
+        // Render ground items
+        const worldItem = itemByKey.get(`${foundZ},${x},${y}`);
+        if (worldItem) {
+          ctx.fillStyle = shadeColor(worldItem.item.fg, light, depthDelta, depthDelta === 0);
+          ctx.fillText(worldItem.item.glyph, px, py);
           continue;
         }
 
