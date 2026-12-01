@@ -63,11 +63,19 @@ export interface Entity {
   x: number;
   y: number;
   z: number;
-  kind: 'player' | 'receptionist' | 'citizen' | 'guest' | 'drone';
+  kind: 'player' | 'receptionist' | 'citizen' | 'guest' | 'drone' | 'enemy';
   aiTimer?: number;
   homeX?: number;
   homeY?: number;
   dialogue?: string[];
+  hostile?: boolean;
+  hp?: number;
+  maxHp?: number;
+  attack?: number;
+  defense?: number;
+  aggroRange?: number;
+  lootCryptos?: number;
+  hitFlash?: number;
 }
 
 export type VehicleKind = 'taxi' | 'cruiser' | 'truck' | 'bike';
@@ -126,7 +134,7 @@ export interface PlayerStats {
 
 export interface LogMessage {
   text: string;
-  tone?: 'normal' | 'highlight' | 'info';
+  tone?: 'normal' | 'highlight' | 'info' | 'danger';
 }
 
 export interface DistrictZone {

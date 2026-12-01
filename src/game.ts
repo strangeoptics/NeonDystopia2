@@ -17,6 +17,7 @@ export class NeonDystopiaGame {
   private elapsedSec = 0;
   private dialogueIndex = 0;
   private currentDistrict = 'Capsule Hotel';
+  private isDead = false;
 
   // DOM Elements
   private container: HTMLElement;
@@ -133,6 +134,15 @@ export class NeonDystopiaGame {
 
   private handleKeyDown(e: KeyboardEvent): boolean {
     const key = e.key;
+
+    if (this.isDead) {
+      if (key === 'r' || key === 'R') {
+        this.respawnPlayer();
+        return true;
+      }
+      return false;
+    }
+
     let dx = 0;
     let dy = 0;
 
@@ -151,6 +161,7 @@ export class NeonDystopiaGame {
       return true;
     } else if (key === 'g' || key === 'G') {
       this.tryPickupItem();
+      this.runEnemyTurn();
       return true;
     } else if (key >= '1' && key <= '9') {
       this.useOrEquipInventorySlot(parseInt(key, 10) - 1);
@@ -162,6 +173,7 @@ export class NeonDystopiaGame {
       return true;
     } else if (key === ' ') {
       this.addLog('You pause and listen to the hum of neon signs and distant traffic.');
+      this.runEnemyTurn();
       return true;
     } else {
       return false;
@@ -230,6 +242,11 @@ export class NeonDystopiaGame {
 
     const blocker = this.world.entities.find((ent) => ent !== p && ent.z === p.z && ent.x === nx && ent.y === ny);
     if (blocker) {
+      if (blocker.hostile) {
+        this.attackEnemy(blocker);
+        this.runEnemyTurn();
+        return;
+      }
       if (blocker.dialogue && blocker.dialogue.length > 0) {
         const line = blocker.dialogue[this.dialogueIndex % blocker.dialogue.length];
         this.dialogueIndex++;
@@ -273,6 +290,125 @@ export class NeonDystopiaGame {
     } else if (tile.kind === 'bed') {
       this.addLog('A cramped sleeping pad. Smells faintly of ozone and disinfectant.');
     }
+
+    this.runEnemyTurn();
+  }
+
+  private attackEnemy(enemy: Entity): void {
+    const enemyDef = enemy.defense ?? 0;
+    const variance = Math.floor(Math.random() * 4) - 1; // -1..+2
+    const isCrit = Math.random() < 0.15;
+    let dmg = Math.max(1, this.stats.attack - enemyDef + variance);
+    if (isCrit) dmg = Math.round(dmg * 1.4);
+
+    enemy.hp = Math.max(0, (enemy.hp ?? 10) - dmg);
+    enemy.hitFlash = 0.2;
+
+    if (enemy.hp <= 0) {
+      const idx = this.world.entities.indexOf(enemy);
+      if (idx !== -1) this.world.entities.splice(idx, 1);
+
+      const bounty = enemy.lootCryptos ?? 5;
+      this.world.items.push({
+        x: enemy.x,
+        y: enemy.y,
+        z: enemy.z,
+        item: {
+          id: `loot-${enemy.id}-${Date.now()}`,
+          name: `Credchip (${bounty} Cryptos)`,
+          description: `Dropped by ${enemy.name}. Worth ${bounty} Cryptos.`,
+          glyph: '$',
+          fg: { r: 255, g: 220, b: 64 },
+          category: 'currency',
+          cryptoValue: bounty,
+        },
+      });
+      this.addLog(
+        `${isCrit ? 'CRITICAL! ' : ''}You flatline ${enemy.name} (${dmg} dmg)! Dropped ${bounty} Cryptos.`,
+        'highlight'
+      );
+    } else {
+      this.addLog(
+        `${isCrit ? 'CRITICAL! ' : ''}You hit ${enemy.name} for ${dmg} dmg. (${enemy.hp}/${enemy.maxHp} HP)`,
+        isCrit ? 'highlight' : 'normal'
+      );
+    }
+  }
+
+  private runEnemyTurn(): void {
+    if (this.isDead) return;
+    const p = this.player;
+
+    for (const ent of this.world.entities) {
+      if (!ent.hostile || ent.z !== p.z) continue;
+      const dist = Math.hypot(p.x - ent.x, p.y - ent.y);
+      const aggro = ent.aggroRange ?? 8;
+      if (dist > aggro) continue;
+
+      // Require player to be visible to enemy (using FOV symmetry or close proximity)
+      const isSeen = this.fov.getVisibility(ent.z, ent.x, ent.y) === 2 || dist <= 2.2;
+      if (!isSeen) continue;
+
+      // Adjacent: attack player!
+      if (Math.abs(p.x - ent.x) + Math.abs(p.y - ent.y) === 1) {
+        const variance = Math.floor(Math.random() * 3) - 1;
+        const dmg = Math.max(1, (ent.attack ?? 6) - this.stats.defense + variance);
+        this.stats.hp = Math.max(0, this.stats.hp - dmg);
+        p.hitFlash = 0.22;
+        this.renderStats();
+
+        if (this.stats.hp <= 0) {
+          this.isDead = true;
+          this.addLog(`${ent.name} hits you for ${dmg} dmg — FLATLINED! Press R to reboot at the Capsule Hotel.`, 'danger');
+          return;
+        } else {
+          this.addLog(`${ent.name} strikes you for ${dmg} dmg! (${this.stats.hp}/${this.stats.maxHp} HP)`, 'danger');
+        }
+        continue;
+      }
+
+      // Otherwise take 1 greedy step toward player
+      const stepX = Math.sign(p.x - ent.x);
+      const stepY = Math.sign(p.y - ent.y);
+      const candidates: Array<[number, number]> =
+        Math.abs(p.x - ent.x) >= Math.abs(p.y - ent.y)
+          ? [
+              [stepX, 0],
+              [0, stepY],
+            ]
+          : [
+              [0, stepY],
+              [stepX, 0],
+            ];
+
+      for (const [cx, cy] of candidates) {
+        if (cx === 0 && cy === 0) continue;
+        const nx = ent.x + cx;
+        const ny = ent.y + cy;
+        if (nx < 0 || ny < 0 || nx >= this.world.width || ny >= this.world.height) continue;
+        const tile = this.world.tiles[ent.z][ny][nx];
+        if (!tile.walkable) continue;
+        if (this.isOccupiedByVehicle(nx, ny, ent.z)) continue;
+        if (this.world.entities.some((o) => o.z === ent.z && o.x === nx && o.y === ny)) continue;
+        ent.x = nx;
+        ent.y = ny;
+        break;
+      }
+    }
+  }
+
+  private respawnPlayer(): void {
+    const p = this.player;
+    this.isDead = false;
+    this.stats.hp = this.stats.maxHp;
+    p.x = 13;
+    p.y = 22;
+    p.z = 1;
+    this.currentDistrict = this.getDistrictAt(p.x, p.y);
+    this.fov.compute(this.world, p.x, p.y, p.z);
+    this.renderStats();
+    this.renderLevelPanel();
+    this.addLog('Trauma-link reboot complete. You wake back up in your sterile capsule.', 'highlight');
   }
 
   private tryUseStairs(dir: 'up' | 'down' | 'auto'): void {
@@ -505,7 +641,10 @@ export class NeonDystopiaGame {
     ];
 
     for (const ent of this.world.entities) {
-      if (ent.kind === 'player') continue;
+      if (ent.hitFlash && ent.hitFlash > 0) {
+        ent.hitFlash = Math.max(0, ent.hitFlash - dt);
+      }
+      if (ent.kind === 'player' || ent.hostile) continue;
       if (ent.kind === 'receptionist') {
         ent.aiTimer = (ent.aiTimer ?? 2.5) - dt;
         if (ent.aiTimer <= 0) {
@@ -581,8 +720,9 @@ export class NeonDystopiaGame {
 
   private renderStats(): void {
     const s = this.stats;
+    const hpColor = s.hp <= 30 ? 'color:#ff6868;font-weight:bold' : '';
     this.statsBody.innerHTML =
-      `HP: ${s.hp}/${s.maxHp}\n` +
+      `<span style="${hpColor}">HP: ${s.hp}/${s.maxHp}</span>\n` +
       `Attack: ${s.attack}\n` +
       `Defense: ${s.defense}\n` +
       `<div class="stat-spacer"></div>` +
@@ -668,6 +808,7 @@ export class NeonDystopiaGame {
       div.className = 'log-entry';
       if (msg.tone === 'highlight') div.classList.add('highlight');
       else if (msg.tone === 'info') div.classList.add('info');
+      else if (msg.tone === 'danger') div.classList.add('danger');
       else if (idx === recent.length - 1) div.classList.add('latest');
       div.textContent = msg.text;
       this.logEl.appendChild(div);
@@ -713,7 +854,11 @@ export class NeonDystopiaGame {
       desc = info.vehicle.description;
     } else if (info.entity) {
       title = info.entity.name;
-      desc = info.entity.description;
+      if (info.entity.hostile) {
+        desc = `HP ${info.entity.hp}/${info.entity.maxHp} · ATK ${info.entity.attack} · DEF ${info.entity.defense} · ${info.entity.description}`;
+      } else {
+        desc = info.entity.description;
+      }
     } else if (info.item) {
       title = info.item.item.name;
       desc = `${info.item.item.description} (Stand on tile & press G)`;

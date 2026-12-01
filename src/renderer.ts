@@ -416,7 +416,13 @@ export class AsciiRenderer {
         const ent = entityByKey.get(`${foundZ},${x},${y}`);
         if (ent) {
           const isPlayer = ent.kind === 'player';
-          ctx.fillStyle = shadeColor(ent.fg, light, depthDelta, isPlayer);
+          if (ent.hitFlash && ent.hitFlash > 0) {
+            ctx.fillStyle = 'rgba(255, 48, 62, 0.55)';
+            ctx.fillRect(col * this.cellW, row * this.cellH, this.cellW, this.cellH);
+            ctx.fillStyle = '#ffffff';
+          } else {
+            ctx.fillStyle = shadeColor(ent.fg, light, depthDelta, isPlayer || Boolean(ent.hostile && depthDelta === 0));
+          }
           ctx.fillText(ent.glyph, px, py);
           continue;
         }

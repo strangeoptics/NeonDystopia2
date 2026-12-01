@@ -258,6 +258,11 @@ body {
   color: var(--accent-cyan);
 }
 
+.log-entry.danger {
+  color: #ff6868;
+  font-weight: bold;
+}
+
 #mouseview-content {
   flex: 1;
   display: flex;
