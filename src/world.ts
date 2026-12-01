@@ -1,0 +1,1257 @@
+import { DistrictZone, Entity, LightSource, RGB, Tile, TileKind, Vehicle, WorldData } from './types';
+
+export const WORLD_WIDTH = 108;
+export const WORLD_HEIGHT = 64;
+export const WORLD_LEVELS = 4; // 0: Street/Ground, 1: 1F, 2: 2F, 3: 3F Roof
+
+const C_DOT: RGB = { r: 215, g: 222, b: 226 };
+const C_ASPHALT: RGB = { r: 72, g: 78, b: 90 };
+const C_ASPHALT_BG: RGB = { r: 30, g: 34, b: 42 };
+const C_CURB: RGB = { r: 142, g: 150, b: 160 };
+const C_LANE_MARK: RGB = { r: 225, g: 190, b: 68 };
+const C_CROSSWALK: RGB = { r: 195, g: 202, b: 210 };
+const C_ALLEY: RGB = { r: 145, g: 158, b: 165 };
+const C_WALL: RGB = { r: 145, g: 152, b: 150 };
+const C_WALL_DARK: RGB = { r: 118, g: 124, b: 124 };
+const C_FLOOR: RGB = { r: 98, g: 105, b: 108 };
+const C_BED: RGB = { r: 108, g: 114, b: 118 };
+const C_COUNTER: RGB = { r: 126, g: 132, b: 136 };
+const C_LAMP: RGB = { r: 255, g: 235, b: 68 };
+const C_STAIRS_UP: RGB = { r: 245, g: 215, b: 48 };
+const C_STAIRS_DOWN: RGB = { r: 170, g: 185, b: 195 };
+const C_HATCH: RGB = { r: 175, g: 182, b: 180 };
+const C_DOOR: RGB = { r: 205, g: 205, b: 195 };
+const C_LANDING: RGB = { r: 140, g: 148, b: 150 };
+const C_TERMINAL: RGB = { r: 92, g: 215, b: 225 };
+const C_NEON_MAGENTA: RGB = { r: 255, g: 76, b: 190 };
+const C_NEON_CYAN: RGB = { r: 72, g: 235, b: 255 };
+const C_NEON_AMBER: RGB = { r: 255, g: 176, b: 56 };
+const C_RAILING: RGB = { r: 132, g: 152, b: 164 };
+
+export function makeTile(
+  kind: TileKind,
+  glyph: string,
+  fg: RGB,
+  walkable: boolean,
+  blocksLight: boolean,
+  name: string,
+  description: string,
+  indoor = false,
+  bg?: RGB
+): Tile {
+  return { kind, glyph, fg, bg, walkable, blocksLight, name, description, indoor };
+}
+
+export function emptyTile(): Tile {
+  return makeTile('empty', ' ', { r: 0, g: 0, b: 0 }, false, false, 'Open Air', 'A sheer drop to the street below.', false);
+}
+
+function sidewalkTile(): Tile {
+  return makeTile(
+    'sidewalk',
+    '·',
+    C_DOT,
+    true,
+    false,
+    'Concrete Sidewalk',
+    'Rain-slicked concrete dotted with neon reflections.',
+    false
+  );
+}
+
+function alleyTile(): Tile {
+  return makeTile(
+    'sidewalk',
+    '·',
+    C_ALLEY,
+    true,
+    false,
+    'Cramped Back-Alley',
+    'Narrow, damp alleyway tangled with overhead cables and AC drips.',
+    false
+  );
+}
+
+function asphaltTile(
+  glyph = '·',
+  fg: RGB = C_ASPHALT,
+  name = 'Street Asphalt',
+  desc = 'Dark tarmac lane. Watch for autonomous traffic.'
+): Tile {
+  return makeTile('asphalt', glyph, fg, true, false, name, desc, false, C_ASPHALT_BG);
+}
+
+function roadTileAt(x: number, y: number): Tile {
+  const inMainAve = x >= 22 && x <= 33;
+  const inCross = y >= 33 && y <= 41;
+  const inIntersection = inMainAve && inCross;
+
+  // Crosswalk stripes framing the central intersection
+  if (inMainAve && !inCross && (y === 32 || y === 42) && x >= 23 && x <= 32 && x % 2 === 1) {
+    return asphaltTile('║', C_CROSSWALK, 'Crosswalk', 'Faded pedestrian zebra crossing across Neon Avenue.');
+  }
+  if (inCross && !inMainAve && (x === 21 || x === 34) && y >= 34 && y <= 40 && y % 2 === 0) {
+    return asphaltTile('═', C_CROSSWALK, 'Crosswalk', 'Faded pedestrian zebra crossing across the cross-street.');
+  }
+
+  // Curbstone edges separating street asphalt from concrete sidewalk
+  if (inMainAve && !inCross && (x === 22 || x === 33)) {
+    return asphaltTile('│', C_CURB, 'Street Curb', 'Concrete curbstone separating the sidewalk from the road.');
+  }
+  if (inCross && !inMainAve && (y === 33 || y === 41)) {
+    return asphaltTile('─', C_CURB, 'Street Curb', 'Concrete curbstone separating the sidewalk from the road.');
+  }
+
+  // Dashed yellow center lane dividers
+  if (!inIntersection) {
+    if (inMainAve && x === 27 && y % 4 < 2 && y !== 32 && y !== 42) {
+      return asphaltTile('│', C_LANE_MARK, 'Lane Divider', 'Dashed yellow center line dividing northbound and southbound traffic.');
+    }
+    if (inCross && y === 37 && x % 4 < 2 && x !== 21 && x !== 34) {
+      return asphaltTile('─', C_LANE_MARK, 'Lane Divider', 'Dashed yellow center line dividing eastbound and westbound traffic.');
+    }
+  }
+
+  return asphaltTile();
+}
+
+function wallTile(glyph: string, indoor = true, name = 'Reinforced Wall'): Tile {
+  return makeTile(
+    'wall',
+    glyph,
+    indoor ? C_WALL : C_WALL_DARK,
+    false,
+    true,
+    name,
+    'Prefabricated polymer-concrete structural wall.',
+    indoor
+  );
+}
+
+function floorTile(indoor = true, name = 'Sterile Floor', desc = 'Cold composite flooring with faint scuff marks.'): Tile {
+  return makeTile('floor', '·', C_FLOOR, true, false, name, desc, indoor);
+}
+
+function skybridgeFloorTile(): Tile {
+  return makeTile(
+    'carpet',
+    '░',
+    { r: 152, g: 168, b: 176 },
+    true,
+    false,
+    'Skybridge Grate',
+    'Elevated steel walkway spanning high above the crowded street.',
+    false
+  );
+}
+
+function bedTile(name = 'Sleeping Capsule Pad', desc = 'A cramped foam mattress with a flickering personal monitor.'): Tile {
+  return makeTile('bed', '■', C_BED, true, false, name, desc, true);
+}
+
+function hatchTile(open = false): Tile {
+  return makeTile(
+    open ? 'hatch_open' : 'hatch_closed',
+    open ? '·' : '○',
+    C_HATCH,
+    open,
+    !open,
+    open ? 'Capsule Hatch (Open)' : 'Capsule Hatch',
+    'Sliding privacy hatch for a micro-sleeping pod.',
+    true
+  );
+}
+
+function doorTile(open = false): Tile {
+  return makeTile(
+    open ? 'door_open' : 'door_closed',
+    open ? '/' : '+',
+    C_DOOR,
+    open,
+    !open,
+    open ? 'Automatic Door (Open)' : 'Automatic Door',
+    'Reinforced security door with a keycard reader.',
+    true
+  );
+}
+
+function counterTile(glyph = '█', name = 'Reception Counter', desc = 'Bullet-resistant acrylic counter with a glowing terminal.'): Tile {
+  return makeTile('counter', glyph, C_COUNTER, false, false, name, desc, true);
+}
+
+function stairsUpTile(): Tile {
+  return makeTile(
+    'stairs_up',
+    '<',
+    C_STAIRS_UP,
+    true,
+    false,
+    'Stairs Up',
+    'Concrete stairwell leading up to the next floor. Press < or E to ascend.',
+    true
+  );
+}
+
+function stairsDownTile(): Tile {
+  return makeTile(
+    'stairs_down',
+    '>',
+    C_STAIRS_DOWN,
+    true,
+    false,
+    'Stairs Down',
+    'Concrete stairwell leading down to the floor below. Press > or E to descend.',
+    true
+  );
+}
+
+function landingTile(): Tile {
+  return makeTile('landing', '░', C_LANDING, true, false, 'Stairwell Landing', 'Ribbed metal landing grate in the stairwell.', true);
+}
+
+function streetlampTile(): Tile {
+  return makeTile(
+    'streetlamp',
+    '☼',
+    C_LAMP,
+    false,
+    false,
+    'Streetlamp',
+    'High-output sodium-LED streetlight casting a bright pool of light.',
+    false
+  );
+}
+
+function terminalTile(name = 'Kiosk Terminal', desc = 'A humming public access terminal.'): Tile {
+  return makeTile('terminal', '#', C_TERMINAL, false, false, name, desc, true);
+}
+
+function carpetTile(glyph = '░', name = 'Textured Flooring'): Tile {
+  return makeTile('carpet', glyph, C_LANDING, true, false, name, 'Worn synthetic floor mat.', true);
+}
+
+function railingTile(glyph: string): Tile {
+  return makeTile(
+    'railing',
+    glyph,
+    C_RAILING,
+    false,
+    false,
+    'Safety Railing',
+    'Steel safety railing overlooking the neon sprawl far below.',
+    false
+  );
+}
+
+function neonSignTile(char: string, color: RGB = C_NEON_MAGENTA, label = 'Neon Sign'): Tile {
+  return makeTile('neon_sign', char, color, false, false, label, `Buzzing neon signage reading "${label}".`, false);
+}
+
+function hvacTile(name = 'HVAC Unit', desc = 'Rattling ventilation unit venting stale warm air.'): Tile {
+  return makeTile('hvac', '#', C_WALL, false, true, name, desc, false);
+}
+
+function setTile(tiles: Tile[][][], z: number, x: number, y: number, tile: Tile): void {
+  if (z >= 0 && z < tiles.length && y >= 0 && y < tiles[z].length && x >= 0 && x < tiles[z][y].length) {
+    tiles[z][y][x] = tile;
+  }
+}
+
+function drawBoxWalls(
+  tiles: Tile[][][],
+  z: number,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  doubleLine = true,
+  indoor = true
+): void {
+  const h = doubleLine ? '═' : '─';
+  const v = doubleLine ? '║' : '│';
+  const tl = doubleLine ? '╔' : '┌';
+  const tr = doubleLine ? '╗' : '┐';
+  const bl = doubleLine ? '╚' : '└';
+  const br = doubleLine ? '╝' : '┘';
+
+  for (let x = x1 + 1; x < x2; x++) {
+    setTile(tiles, z, x, y1, wallTile(h, indoor));
+    setTile(tiles, z, x, y2, wallTile(h, indoor));
+  }
+  for (let y = y1 + 1; y < y2; y++) {
+    setTile(tiles, z, x1, y, wallTile(v, indoor));
+    setTile(tiles, z, x2, y, wallTile(v, indoor));
+  }
+  setTile(tiles, z, x1, y1, wallTile(tl, indoor));
+  setTile(tiles, z, x2, y1, wallTile(tr, indoor));
+  setTile(tiles, z, x1, y2, wallTile(bl, indoor));
+  setTile(tiles, z, x2, y2, wallTile(br, indoor));
+}
+
+function fillRect(tiles: Tile[][][], z: number, x1: number, y1: number, x2: number, y2: number, factory: () => Tile): void {
+  for (let y = y1; y <= y2; y++) {
+    for (let x = x1; x <= x2; x++) {
+      setTile(tiles, z, x, y, factory());
+    }
+  }
+}
+
+function placeNeonHorizontal(tiles: Tile[][][], z: number, x: number, y: number, text: string, color: RGB): void {
+  for (let i = 0; i < text.length; i++) {
+    setTile(tiles, z, x + i, y, neonSignTile(text[i], color, text));
+  }
+}
+
+function placeNeonVertical(tiles: Tile[][][], z: number, x: number, y: number, text: string, color: RGB): void {
+  for (let i = 0; i < text.length; i++) {
+    setTile(tiles, z, x, y + i, neonSignTile(text[i], color, text));
+  }
+}
+
+function buildSkybridgeHorizontal(
+  tiles: Tile[][][],
+  lights: LightSource[],
+  z: number,
+  x1: number,
+  x2: number,
+  yCenter: number
+): void {
+  for (let x = x1; x <= x2; x++) {
+    setTile(tiles, z, x, yCenter - 1, railingTile('─'));
+    setTile(tiles, z, x, yCenter, skybridgeFloorTile());
+    setTile(tiles, z, x, yCenter + 1, railingTile('─'));
+  }
+  const midX = Math.floor((x1 + x2) / 2);
+  lights.push({ x: midX, y: yCenter, z, radius: 5.5, intensity: 0.72, color: { r: 120, g: 220, b: 255 } });
+}
+
+function buildSkybridgeVertical(
+  tiles: Tile[][][],
+  lights: LightSource[],
+  z: number,
+  xCenter: number,
+  y1: number,
+  y2: number
+): void {
+  for (let y = y1; y <= y2; y++) {
+    setTile(tiles, z, xCenter - 1, y, railingTile('│'));
+    setTile(tiles, z, xCenter, y, skybridgeFloorTile());
+    setTile(tiles, z, xCenter + 1, y, railingTile('│'));
+  }
+  const midY = Math.floor((y1 + y2) / 2);
+  lights.push({ x: xCenter, y: midY, z, radius: 5.5, intensity: 0.72, color: { r: 255, g: 135, b: 215 } });
+}
+
+/**
+ * Capsule Hotel (x=8..18, y=7..28, Z=0..3)
+ */
+function buildCapsuleFloor(
+  tiles: Tile[][][],
+  lights: LightSource[],
+  z: number,
+  hasStairsUp: boolean,
+  hasStairsDown: boolean
+): void {
+  const hx1 = 8;
+  const hy1 = 7;
+  const hx2 = 18;
+  const hy2 = 28;
+
+  fillRect(tiles, z, hx1 + 1, hy1 + 1, hx2 - 1, hy2 - 1, () =>
+    floorTile(true, 'Hotel Corridor', 'Narrow, sterile corridor lined with sleeping pods.')
+  );
+  drawBoxWalls(tiles, z, hx1, hy1, hx2, hy2, true, true);
+
+  // Stairwell at top (y = 8)
+  setTile(tiles, z, hx1 + 1, hy1 + 1, landingTile());
+  setTile(tiles, z, hx1 + 2, hy1 + 1, landingTile());
+  if (hasStairsUp && hasStairsDown) {
+    setTile(tiles, z, hx1 + 3, hy1 + 1, stairsUpTile());
+    setTile(tiles, z, hx1 + 4, hy1 + 1, stairsUpTile());
+    setTile(tiles, z, hx1 + 6, hy1 + 1, stairsDownTile());
+    setTile(tiles, z, hx1 + 7, hy1 + 1, stairsDownTile());
+  } else if (hasStairsUp) {
+    setTile(tiles, z, hx1 + 3, hy1 + 1, stairsUpTile());
+    setTile(tiles, z, hx1 + 4, hy1 + 1, stairsUpTile());
+    setTile(tiles, z, hx1 + 5, hy1 + 1, stairsUpTile());
+  } else if (hasStairsDown) {
+    setTile(tiles, z, hx1 + 3, hy1 + 1, stairsDownTile());
+    setTile(tiles, z, hx1 + 4, hy1 + 1, stairsDownTile());
+    setTile(tiles, z, hx1 + 5, hy1 + 1, stairsDownTile());
+  }
+
+  setTile(tiles, z, hx1 + 2, hy1 + 3, terminalTile('Floor Terminal', 'Shows capsule occupancy and local newsfeeds.'));
+
+  // Skybridge doors: Z=1 connects west to West Annex, Z=2 connects east across Main Avenue!
+  if (z === 1) {
+    setTile(tiles, z, hx1, 11, doorTile(false));
+    setTile(tiles, z, hx2, 11, doorTile(false)); // Maintenance balcony door
+  } else if (z === 2) {
+    setTile(tiles, z, hx2, 11, doorTile(false)); // East skybridge over Main Avenue
+  }
+
+  const capStartY = 14;
+  const numCapsules = 7;
+  for (let x = hx1 + 1; x <= hx1 + 4; x++) setTile(tiles, z, x, capStartY - 1, wallTile('─', true, 'Capsule Partition'));
+  for (let x = hx2 - 4; x <= hx2 - 1; x++) setTile(tiles, z, x, capStartY - 1, wallTile('─', true, 'Capsule Partition'));
+  setTile(tiles, z, hx1 + 4, capStartY - 1, wallTile('┐', true, 'Capsule Partition'));
+  setTile(tiles, z, hx2 - 4, capStartY - 1, wallTile('┌', true, 'Capsule Partition'));
+
+  for (let i = 0; i < numCapsules; i++) {
+    const rowY = capStartY + i * 2;
+    const divY = rowY + 1;
+
+    setTile(tiles, z, hx1 + 1, rowY, bedTile());
+    setTile(tiles, z, hx1 + 2, rowY, bedTile());
+    setTile(tiles, z, hx1 + 3, rowY, floorTile(true, 'Capsule Interior', 'Barely enough room to sit upright.'));
+    setTile(tiles, z, hx1 + 4, rowY, hatchTile(z === 1 && i === 4));
+
+    setTile(tiles, z, hx2 - 4, rowY, hatchTile(false));
+    setTile(tiles, z, hx2 - 3, rowY, floorTile(true, 'Capsule Interior', 'Barely enough room to sit upright.'));
+    setTile(tiles, z, hx2 - 2, rowY, bedTile());
+    setTile(tiles, z, hx2 - 1, rowY, bedTile());
+
+    if (divY < hy2) {
+      for (let x = hx1 + 1; x <= hx1 + 3; x++) setTile(tiles, z, x, divY, wallTile('─', true, 'Capsule Wall'));
+      setTile(tiles, z, hx1 + 4, divY, wallTile('┤', true, 'Capsule Frame'));
+      setTile(tiles, z, hx2 - 4, divY, wallTile('├', true, 'Capsule Frame'));
+      for (let x = hx2 - 3; x <= hx2 - 1; x++) setTile(tiles, z, x, divY, wallTile('─', true, 'Capsule Wall'));
+    }
+  }
+
+  lights.push(
+    { x: 13, y: 10, z, radius: 6.5, intensity: 0.78, color: { r: 210, g: 228, b: 235 } },
+    { x: 13, y: 18, z, radius: 6.5, intensity: 0.72, color: { r: 205, g: 225, b: 235 } },
+    { x: 13, y: 25, z, radius: 6.0, intensity: 0.7, color: { r: 205, g: 225, b: 235 } }
+  );
+}
+
+function buildHotelGroundFloor(tiles: Tile[][][], lights: LightSource[]): void {
+  const hx1 = 8;
+  const hy1 = 7;
+  const hx2 = 18;
+  const hy2 = 28;
+
+  fillRect(tiles, 0, hx1 + 1, hy1 + 1, hx2 - 1, hy2 - 1, () =>
+    floorTile(true, 'Hotel Lobby Floor', 'Polished concrete tiles illuminated by cold fluorescent tubes.')
+  );
+  drawBoxWalls(tiles, 0, hx1, hy1, hx2, hy2, true, true);
+
+  setTile(tiles, 0, hx1 + 1, hy1 + 1, landingTile());
+  setTile(tiles, 0, hx1 + 2, hy1 + 1, landingTile());
+  setTile(tiles, 0, hx1 + 3, hy1 + 1, stairsUpTile());
+  setTile(tiles, 0, hx1 + 4, hy1 + 1, stairsUpTile());
+  setTile(tiles, 0, hx1 + 5, hy1 + 1, stairsUpTile());
+
+  // Main street entrance (east) + rear alley exit (west)
+  setTile(tiles, 0, hx2, 13, doorTile(false));
+  setTile(tiles, 0, hx2, 14, doorTile(false));
+  setTile(tiles, 0, hx1, 24, doorTile(false));
+
+  // L-shaped Reception Counter
+  setTile(tiles, 0, hx1 + 2, 11, counterTile('█'));
+  setTile(tiles, 0, hx1 + 3, 11, counterTile('█'));
+  setTile(tiles, 0, hx1 + 3, 12, counterTile('█'));
+  setTile(tiles, 0, hx1 + 3, 13, counterTile('█'));
+  setTile(tiles, 0, hx1 + 3, 14, counterTile('█'));
+  setTile(tiles, 0, hx1 + 3, 15, counterTile('█'));
+
+  for (let x = hx1 + 5; x <= hx2 - 1; x++) {
+    setTile(tiles, 0, x, 13, carpetTile('░', 'Lobby Runner'));
+    setTile(tiles, 0, x, 14, carpetTile('░', 'Lobby Runner'));
+  }
+
+  for (let y = 18; y <= 22; y += 2) {
+    setTile(tiles, 0, hx1 + 1, y, terminalTile('Luggage Locker', 'Biometric storage locker for hotel guests.'));
+    setTile(tiles, 0, hx1 + 2, y, terminalTile('Luggage Locker', 'Biometric storage locker for hotel guests.'));
+  }
+  setTile(tiles, 0, hx2 - 1, 20, terminalTile('Synth-Coffee Machine', 'Dispenses lukewarm synthetic espresso for 1 Crypto.'));
+  setTile(tiles, 0, hx2 - 1, 22, terminalTile('Check-In Kiosk', 'Self-service capsule booking terminal.'));
+  setTile(tiles, 0, hx2 - 1, 25, terminalTile('ATM Terminal', 'Local crypto-exchange terminal.'));
+
+  lights.push(
+    { x: 12, y: 13, z: 0, radius: 7.5, intensity: 0.92, color: { r: 215, g: 235, b: 255 } },
+    { x: 13, y: 22, z: 0, radius: 6.5, intensity: 0.72, color: { r: 190, g: 215, b: 230 } }
+  );
+}
+
+function buildHotelRoof(tiles: Tile[][][], lights: LightSource[]): void {
+  const hx1 = 8;
+  const hy1 = 7;
+  const hx2 = 18;
+  const hy2 = 28;
+
+  fillRect(tiles, 3, hx1 + 1, hy1 + 1, hx2 - 1, hy2 - 1, () =>
+    floorTile(false, 'Tarred Rooftop', 'Gritty rooftop tar overlooking the glowing street three floors below.')
+  );
+  for (let x = hx1 + 1; x < hx2; x++) {
+    setTile(tiles, 3, x, hy1, railingTile('─'));
+    setTile(tiles, 3, x, hy2, railingTile('─'));
+  }
+  for (let y = hy1 + 1; y < hy2; y++) {
+    setTile(tiles, 3, hx1, y, railingTile('│'));
+    setTile(tiles, 3, hx2, y, railingTile('│'));
+  }
+  setTile(tiles, 3, hx1, hy1, railingTile('┌'));
+  setTile(tiles, 3, hx2, hy1, railingTile('┐'));
+  setTile(tiles, 3, hx1, hy2, railingTile('└'));
+  setTile(tiles, 3, hx2, hy2, railingTile('┘'));
+
+  setTile(tiles, 3, hx1 + 1, hy1 + 1, landingTile());
+  setTile(tiles, 3, hx1 + 2, hy1 + 1, landingTile());
+  setTile(tiles, 3, hx1 + 3, hy1 + 1, stairsDownTile());
+  setTile(tiles, 3, hx1 + 4, hy1 + 1, stairsDownTile());
+  setTile(tiles, 3, hx1 + 5, hy1 + 1, stairsDownTile());
+
+  setTile(tiles, 3, 10, 14, hvacTile());
+  setTile(tiles, 3, 11, 14, hvacTile());
+  setTile(tiles, 3, 10, 15, hvacTile());
+  setTile(tiles, 3, 11, 15, hvacTile());
+  setTile(tiles, 3, 15, 22, hvacTile());
+  setTile(tiles, 3, 16, 22, hvacTile());
+
+  placeNeonVertical(tiles, 3, hx2, 13, 'CAPSULE', C_NEON_MAGENTA);
+
+  lights.push(
+    { x: hx2, y: 16, z: 3, radius: 8.5, intensity: 0.95, color: { r: 255, g: 95, b: 200 }, flicker: true },
+    { x: 12, y: 9, z: 3, radius: 5.5, intensity: 0.65, color: { r: 220, g: 225, b: 240 } }
+  );
+}
+
+/**
+ * West Tenement Annex (x=0..5, y=7..29, Z=0..2) hugging the narrow west service alley (x=6..7)
+ */
+function buildWestAnnex(tiles: Tile[][][], lights: LightSource[]): void {
+  for (let z = 0; z <= 2; z++) {
+    fillRect(tiles, z, 1, 8, 4, 28, () => floorTile(true, 'Annex Tenement Floor', 'Peeling linoleum in a cramped side-alley block.'));
+    drawBoxWalls(tiles, z, 0, 7, 5, 29, true, true);
+
+    // Internal partition walls making it feel cramped & winding
+    for (let x = 1; x <= 4; x++) {
+      setTile(tiles, z, x, 15, wallTile('─', true));
+      setTile(tiles, z, x, 22, wallTile('─', true));
+    }
+    setTile(tiles, z, 3, 15, doorTile(false));
+    setTile(tiles, z, 2, 22, doorTile(false));
+
+    // Furniture
+    setTile(tiles, z, 1, 10, bedTile('Fold-Out Bunk', 'A narrow steel bunk bolted to the wall.'));
+    setTile(tiles, z, 1, 18, bedTile('Fold-Out Bunk', 'A narrow steel bunk bolted to the wall.'));
+    setTile(tiles, z, 1, 25, terminalTile('Old Deck', 'A dusty cyberdeck rigged to steal building power.'));
+
+    // Stairwell in lower room
+    if (z < 2) setTile(tiles, z, 4, 27, stairsUpTile());
+    if (z > 0) setTile(tiles, z, 4, 26, stairsDownTile());
+
+    if (z === 0) {
+      setTile(tiles, z, 5, 19, doorTile(false)); // Alley door
+      setTile(tiles, z, 5, 27, doorTile(false)); // South alley door
+    }
+    if (z === 1) {
+      setTile(tiles, z, 5, 11, doorTile(false)); // Skybridge to Capsule Hotel 1F!
+    }
+  }
+  // 1F Skybridge across narrow West Alley (x=6..7, y=11)
+  buildSkybridgeHorizontal(tiles, lights, 1, 6, 7, 11);
+
+  // Dim alley lamp in the narrow service alley
+  setTile(tiles, 0, 6, 16, streetlampTile());
+  lights.push({ x: 6, y: 16, z: 0, radius: 5.5, intensity: 0.72, color: { r: 255, g: 190, b: 100 }, flicker: true });
+}
+
+/**
+ * NE Block: Noodle Bar, Ripperdoc Clinic, Back-Alley Arcade, Metro, and Kowloon Megablock
+ */
+function buildNorthEastSprawl(tiles: Tile[][][], lights: LightSource[]): void {
+  // 1. Top-left / North Micro-Apartments (x=0..18, y=0..4, Z=0..1)
+  for (let z = 0; z <= 1; z++) {
+    fillRect(tiles, z, 1, 1, 17, 3, () => floorTile(true, 'Apartment Floor', 'Cramped megablock residential unit.'));
+    drawBoxWalls(tiles, z, 0, 0, 18, 4, true, true);
+    for (let y = 1; y <= 3; y++) setTile(tiles, z, 13, y, wallTile('║', true));
+    setTile(tiles, z, 13, 1, hatchTile(false));
+    setTile(tiles, z, 13, 3, hatchTile(false));
+    setTile(tiles, z, 15, 1, bedTile());
+    setTile(tiles, z, 17, 1, terminalTile('Wall Terminal', 'Flickering apartment control panel.'));
+    setTile(tiles, z, 15, 3, bedTile());
+    setTile(tiles, z, 17, 3, terminalTile('Wall Terminal', 'Flickering apartment control panel.'));
+    if (z === 0) setTile(tiles, z, 10, 4, doorTile(false));
+  }
+
+  // 2. Noodle Bar ("RAMEN") at x=37..52, y=0..6 (Z=0..1)
+  for (let z = 0; z <= 1; z++) {
+    fillRect(tiles, z, 38, 1, 51, 5, () => floorTile(true, 'Noodle Bar Floor', 'Warm, steamy floor smelling of synth-broth and sesame.'));
+    drawBoxWalls(tiles, z, 37, 0, 52, 6, true, true);
+    if (z === 0) {
+      for (let x = 39; x <= 46; x++) setTile(tiles, z, x, 3, counterTile('▒', 'Noodle Counter', 'Steaming ramen bar lined with metal stools.'));
+      for (let y = 1; y <= 3; y++) setTile(tiles, z, 39, y, counterTile('▒', 'Noodle Counter', 'Steaming ramen bar.'));
+      setTile(tiles, z, 48, 6, doorTile(false));
+      setTile(tiles, z, 49, 6, doorTile(false));
+      setTile(tiles, z, 37, 4, doorTile(false));
+      setTile(tiles, z, 51, 1, stairsUpTile());
+    } else {
+      setTile(tiles, z, 51, 1, stairsDownTile());
+      setTile(tiles, z, 40, 2, bedTile('Staff Cot', 'A cramped cot above the noodle shop.'));
+      setTile(tiles, z, 45, 4, terminalTile('Inventory Terminal', 'Tracks noodle synth-paste deliveries.'));
+    }
+  }
+  placeNeonHorizontal(tiles, 0, 40, 6, 'RAMEN', C_NEON_AMBER);
+  lights.push(
+    { x: 43, y: 4, z: 0, radius: 7.0, intensity: 0.88, color: { r: 255, g: 185, b: 95 } },
+    { x: 43, y: 7, z: 0, radius: 5.5, intensity: 0.72, color: { r: 255, g: 165, b: 85 } }
+  );
+
+  // 3. Ripperdoc Clinic ("DOC") at x=37..50, y=10..21 (Z=0..2)
+  for (let z = 0; z <= 2; z++) {
+    fillRect(tiles, z, 38, 11, 49, 20, () =>
+      floorTile(true, 'Clinic Tile', 'Bleach-scrubbed synthetic tiles under buzzing medical lamps.')
+    );
+    drawBoxWalls(tiles, z, 37, 10, 50, 21, true, true);
+
+    // Cramped internal divider
+    for (let y = 11; y <= 20; y++) setTile(tiles, z, 43, y, wallTile('│', true));
+    setTile(tiles, z, 43, 15, doorTile(false));
+
+    if (z === 0) {
+      setTile(tiles, z, 37, 15, doorTile(false)); // Main Ave entrance
+      setTile(tiles, z, 50, 18, doorTile(false)); // Back-alley exit
+      setTile(tiles, z, 40, 12, counterTile('█', 'Clinic Desk', 'Intake desk cluttered with neural chips.'));
+      setTile(tiles, z, 41, 12, counterTile('█', 'Clinic Desk', 'Intake desk cluttered with neural chips.'));
+      setTile(tiles, z, 48, 11, stairsUpTile());
+      setTile(tiles, z, 49, 11, stairsUpTile());
+    } else if (z === 1) {
+      setTile(tiles, z, 48, 11, stairsDownTile());
+      setTile(tiles, z, 49, 11, stairsUpTile());
+      setTile(tiles, z, 46, 15, bedTile('Ripperdoc Chair', 'Hydraulic chrome surgical chair wired to diagnostic arms.'));
+      setTile(tiles, z, 46, 16, bedTile('Ripperdoc Chair', 'Hydraulic chrome surgical chair wired to diagnostic arms.'));
+      setTile(tiles, z, 48, 15, terminalTile('Med-Scanner', 'Displays cyberware compatibility metrics.'));
+      setTile(tiles, z, 39, 18, terminalTile('Cryo-Cabinet', 'Chilled storage for optical implants.'));
+      placeNeonVertical(tiles, 1, 37, 13, 'DOC', C_NEON_CYAN);
+    } else if (z === 2) {
+      setTile(tiles, z, 48, 11, stairsDownTile());
+      setTile(tiles, z, 37, 11, doorTile(false)); // Connects to Main Avenue Skybridge!
+      setTile(tiles, z, 40, 18, terminalTile('Server Rack', 'Encrypted medical records archive.'));
+      setTile(tiles, z, 46, 18, bedTile('Recovery Bed', 'Post-op recovery cot.'));
+    }
+    lights.push({ x: 45, y: 15, z, radius: 6.5, intensity: 0.8, color: { r: 145, g: 240, b: 255 } });
+  }
+
+  // 2F Skybridge spanning RIGHT OVER Main Avenue from Capsule Hotel (x=18, y=11) to Ripperdoc 2F (x=37, y=11)!
+  buildSkybridgeHorizontal(tiles, lights, 2, 19, 36, 11);
+
+  // 4. Compact Metro Kiosk squeezed at x=40..46, y=25..29 (Z=0)
+  drawBoxWalls(tiles, 0, 40, 25, 46, 29, true, true);
+  setTile(tiles, 0, 40, 26, floorTile(false, 'Metro Entry', 'Stairs leading down to the undercity transit line.'));
+  setTile(tiles, 0, 40, 28, floorTile(false, 'Metro Entry', 'Stairs leading up from the transit line.'));
+  setTile(tiles, 0, 41, 26, stairsDownTile());
+  setTile(tiles, 0, 42, 26, stairsDownTile());
+  setTile(tiles, 0, 41, 27, wallTile('─', true));
+  setTile(tiles, 0, 42, 27, wallTile('─', true));
+  setTile(tiles, 0, 43, 27, wallTile('─', true));
+  setTile(tiles, 0, 44, 27, wallTile('─', true));
+  setTile(tiles, 0, 45, 27, wallTile('┤', true));
+  setTile(tiles, 0, 41, 28, stairsUpTile());
+  setTile(tiles, 0, 42, 28, stairsUpTile());
+  placeNeonHorizontal(tiles, 0, 41, 25, 'SUB', C_NEON_CYAN);
+
+  // 5. Back-Alley Arcade Den ("ARCADE") at x=54..66, y=7..21 (Z=0..1)
+  for (let z = 0; z <= 1; z++) {
+    fillRect(tiles, z, 55, 8, 65, 20, () => floorTile(true, 'Arcade Carpet', 'Neon-flecked dark carpet sticky with synth-soda.'));
+    drawBoxWalls(tiles, z, 54, 7, 66, 21, true, true);
+    if (z === 0) {
+      setTile(tiles, z, 54, 14, doorTile(false)); // West alley door
+      setTile(tiles, z, 60, 21, doorTile(false)); // South alley door
+      setTile(tiles, z, 66, 12, doorTile(false)); // East alley door
+      for (let y = 9; y <= 17; y += 2) {
+        setTile(tiles, z, 56, y, terminalTile('Arcade Cabinet', 'Glowing retro-holo fighting machine.'));
+        setTile(tiles, z, 60, y, terminalTile('Pachinko Rig', 'Clattering neon pachinko machine.'));
+      }
+      setTile(tiles, z, 64, 19, stairsUpTile());
+      placeNeonHorizontal(tiles, 0, 57, 21, 'ARCADE', C_NEON_MAGENTA);
+    } else {
+      setTile(tiles, z, 64, 19, stairsDownTile());
+      setTile(tiles, z, 66, 13, doorTile(false)); // East skybridge to Kowloon Megablock!
+      setTile(tiles, z, 56, 10, terminalTile('Netrunner Rig', 'Overclocked VR booth humming loudly.'));
+      setTile(tiles, z, 56, 14, terminalTile('Netrunner Rig', 'Overclocked VR booth humming loudly.'));
+    }
+    lights.push({ x: 60, y: 14, z, radius: 6.5, intensity: 0.85, color: { r: 255, g: 105, b: 225 }, flicker: z === 0 });
+  }
+
+  // Cramped Alley Props & Flickering Alley Lamps between Ripperdoc, Arcade, and Kowloon
+  setTile(tiles, 0, 52, 12, streetlampTile());
+  setTile(tiles, 0, 52, 24, streetlampTile());
+  setTile(tiles, 0, 68, 17, streetlampTile());
+  lights.push(
+    { x: 52, y: 12, z: 0, radius: 5.5, intensity: 0.78, color: { r: 255, g: 225, b: 140 } },
+    { x: 52, y: 24, z: 0, radius: 5.5, intensity: 0.75, color: { r: 120, g: 235, b: 255 } },
+    { x: 68, y: 17, z: 0, radius: 5.5, intensity: 0.72, color: { r: 255, g: 145, b: 220 }, flicker: true }
+  );
+
+  // Small Alley Kiosk / Dumpster Obstacles making the alleys twisty
+  setTile(tiles, 0, 52, 8, hvacTile('Alley Dumpster', 'Overflowing metallic dumpster smelling of wet circuitry.'));
+  setTile(tiles, 0, 52, 19, terminalTile('Alley Vending Machine', 'Flickering drink machine selling neon-blue stims.'));
+  setTile(tiles, 0, 68, 8, hvacTile('Steam Vent', 'Hissing grate venting warm undercity steam.'));
+  setTile(tiles, 0, 68, 25, hvacTile('Alley Dumpster', 'Rusted waste container blocking half the narrow lane.'));
+
+  // 6. Kowloon-Style Cramped Megablock (x=70..105, y=3..29, Z=0..3) with an Inner Lightwell Courtyard!
+  const kx1 = 70;
+  const ky1 = 3;
+  const kx2 = 105;
+  const ky2 = 29;
+  const cx1 = 83;
+  const cy1 = 11;
+  const cx2 = 93;
+  const cy2 = 20;
+
+  for (let z = 0; z <= 2; z++) {
+    fillRect(tiles, z, kx1 + 1, ky1 + 1, kx2 - 1, ky2 - 1, () =>
+      floorTile(true, 'Megablock Corridor', 'Cramped, labyrinthine tenement hallway tangled with pipes.')
+    );
+    drawBoxWalls(tiles, z, kx1, ky1, kx2, ky2, true, true);
+
+    // Cramped internal micro-apartments around the perimeter
+    for (let x = kx1 + 1; x <= kx2 - 1; x++) {
+      if (x < cx1 - 2 || x > cx2 + 2) {
+        setTile(tiles, z, x, 10, wallTile('─', true));
+        setTile(tiles, z, x, 21, wallTile('─', true));
+      }
+    }
+    setTile(tiles, z, 75, 10, doorTile(false));
+    setTile(tiles, z, 78, 21, doorTile(false));
+    setTile(tiles, z, 98, 10, doorTile(false));
+    setTile(tiles, z, 100, 21, doorTile(false));
+
+    // Vertical room dividers
+    for (let y = ky1 + 1; y <= 9; y++) {
+      setTile(tiles, z, 78, y, wallTile('│', true));
+      setTile(tiles, z, 88, y, wallTile('│', true));
+      setTile(tiles, z, 96, y, wallTile('│', true));
+    }
+    setTile(tiles, z, 78, 6, doorTile(false));
+    setTile(tiles, z, 88, 7, doorTile(false));
+    setTile(tiles, z, 96, 5, doorTile(false));
+
+    // Inner Lightwell Courtyard!
+    if (z === 0) {
+      fillRect(tiles, 0, cx1 + 1, cy1 + 1, cx2 - 1, cy2 - 1, () => alleyTile());
+      drawBoxWalls(tiles, 0, cx1, cy1, cx2, cy2, false, true);
+      setTile(tiles, 0, cx1, 15, doorTile(false));
+      setTile(tiles, 0, cx2, 16, doorTile(false));
+      setTile(tiles, 0, 88, 15, streetlampTile());
+      setTile(tiles, 0, 85, 13, terminalTile('Courtyard Kiosk', 'Weathered public terminal in the damp lightwell.'));
+      lights.push({ x: 88, y: 15, z: 0, radius: 7.0, intensity: 0.9, color: { r: 255, g: 220, b: 140 } });
+
+      // Ground entrances into Kowloon Megablock
+      setTile(tiles, 0, kx1, 16, doorTile(false));
+      setTile(tiles, 0, 76, ky2, doorTile(false));
+      setTile(tiles, 0, 96, ky2, doorTile(false));
+    } else {
+      // Open air lightwell on Z=1 and Z=2 so you look straight down into the glowing courtyard!
+      fillRect(tiles, z, cx1 + 1, cy1 + 1, cx2 - 1, cy2 - 1, () => emptyTile());
+      for (let x = cx1; x <= cx2; x++) {
+        setTile(tiles, z, x, cy1, railingTile('─'));
+        setTile(tiles, z, x, cy2, railingTile('─'));
+      }
+      for (let y = cy1; y <= cy2; y++) {
+        setTile(tiles, z, cx1, y, railingTile('│'));
+        setTile(tiles, z, cx2, y, railingTile('│'));
+      }
+      setTile(tiles, z, cx1, cy1, railingTile('┌'));
+      setTile(tiles, z, cx2, cy1, railingTile('┐'));
+      setTile(tiles, z, cx1, cy2, railingTile('└'));
+      setTile(tiles, z, cx2, cy2, railingTile('┘'));
+    }
+
+    // Bunks and terminals in the tenement rooms
+    setTile(tiles, z, 72, 5, bedTile());
+    setTile(tiles, z, 73, 5, bedTile());
+    setTile(tiles, z, 82, 5, bedTile());
+    setTile(tiles, z, 92, 5, bedTile());
+    setTile(tiles, z, 102, 5, bedTile());
+    setTile(tiles, z, 72, 25, bedTile());
+    setTile(tiles, z, 102, 25, terminalTile('Hacker Rig', 'Tangled cables and glowing CRT monitors.'));
+
+    // Stairwells in NW & SE corners of Kowloon block
+    if (z < 3) {
+      setTile(tiles, z, 72, 13, stairsUpTile());
+      setTile(tiles, z, 103, 27, stairsUpTile());
+    }
+    if (z > 0) {
+      setTile(tiles, z, 72, 14, stairsDownTile());
+      setTile(tiles, z, 102, 27, stairsDownTile());
+    }
+
+    // Skybridge doors on Z=1
+    if (z === 1) {
+      setTile(tiles, z, kx1, 13, doorTile(false)); // West skybridge to Arcade 1F
+      setTile(tiles, z, 76, ky2, doorTile(false)); // South skybridge over Cross-Street!
+    }
+
+    lights.push(
+      { x: 75, y: 15, z, radius: 6.5, intensity: 0.72, color: { r: 215, g: 225, b: 235 } },
+      { x: 99, y: 15, z, radius: 6.5, intensity: 0.72, color: { r: 215, g: 225, b: 235 } }
+    );
+  }
+
+  // Kowloon Roof (Z=3) with open lightwell
+  fillRect(tiles, 3, kx1 + 1, ky1 + 1, kx2 - 1, ky2 - 1, () =>
+    floorTile(false, 'Megablock Roof', 'High windswept rooftop overlooking the entire neon sprawl.')
+  );
+  fillRect(tiles, 3, cx1 + 1, cy1 + 1, cx2 - 1, cy2 - 1, () => emptyTile());
+  for (let x = kx1; x <= kx2; x++) {
+    setTile(tiles, 3, x, ky1, railingTile('─'));
+    setTile(tiles, 3, x, ky2, railingTile('─'));
+  }
+  for (let y = ky1; y <= ky2; y++) {
+    setTile(tiles, 3, kx1, y, railingTile('│'));
+    setTile(tiles, 3, kx2, y, railingTile('│'));
+  }
+  for (let x = cx1; x <= cx2; x++) {
+    setTile(tiles, 3, x, cy1, railingTile('─'));
+    setTile(tiles, 3, x, cy2, railingTile('─'));
+  }
+  for (let y = cy1; y <= cy2; y++) {
+    setTile(tiles, 3, cx1, y, railingTile('│'));
+    setTile(tiles, 3, cx2, y, railingTile('│'));
+  }
+  setTile(tiles, 3, 72, 14, stairsDownTile());
+  setTile(tiles, 3, 102, 27, stairsDownTile());
+  placeNeonHorizontal(tiles, 3, 84, ky2, 'KOWLOON', C_NEON_CYAN);
+  lights.push({ x: 87, y: ky2, z: 3, radius: 9.0, intensity: 0.92, color: { r: 80, g: 230, b: 255 }, flicker: true });
+
+  // 1F Skybridge from Arcade (x=66, y=13) to Kowloon (x=70, y=13)
+  buildSkybridgeHorizontal(tiles, lights, 1, 67, 69, 13);
+}
+
+/**
+ * SW Block (x=0..20, y=43..63): Cramped Container Night-Market Bazaar & Data Broker
+ */
+function buildSouthWestBazaar(tiles: Tile[][][], lights: LightSource[]): void {
+  // Base cramped bazaar paving
+  fillRect(tiles, 0, 1, 43, 19, 62, () => alleyTile());
+
+  // Staggered market container stalls creating narrow zigzagging lanes
+  const stalls: Array<{ x1: number; y1: number; x2: number; y2: number; label: string; color: RGB }> = [
+    { x1: 2, y1: 44, x2: 7, y2: 47, label: 'SYNTH', color: C_NEON_AMBER },
+    { x1: 11, y1: 45, x2: 17, y2: 48, label: 'CHIPS', color: C_NEON_CYAN },
+    { x1: 3, y1: 50, x2: 8, y2: 53, label: 'GEAR', color: C_NEON_MAGENTA },
+    { x1: 12, y1: 51, x2: 18, y2: 54, label: 'MEDS', color: C_NEON_CYAN },
+  ];
+
+  for (const s of stalls) {
+    fillRect(tiles, 0, s.x1 + 1, s.y1 + 1, s.x2 - 1, s.y2 - 1, () =>
+      floorTile(true, 'Market Stall', 'Converted cargo container packed with black-market wares.')
+    );
+    drawBoxWalls(tiles, 0, s.x1, s.y1, s.x2, s.y2, false, true);
+    setTile(tiles, 0, Math.floor((s.x1 + s.x2) / 2), s.y2, counterTile('▒', 'Market Counter', 'Cluttered street-market stall counter.'));
+    setTile(tiles, 0, s.x1 + 1, s.y1 + 1, terminalTile('Stall Terminal', 'Scrolling prices in Cryptos.'));
+    placeNeonHorizontal(tiles, 0, s.x1 + 1, s.y1, s.label, s.color);
+    lights.push({
+      x: Math.floor((s.x1 + s.x2) / 2),
+      y: s.y2 + 1,
+      z: 0,
+      radius: 5.0,
+      intensity: 0.72,
+      color: s.color,
+    });
+  }
+
+  // Data Broker Shop ("DATA") tucked in the back corner (x=2..13, y=56..62, Z=0..1)
+  for (let z = 0; z <= 1; z++) {
+    fillRect(tiles, z, 3, 57, 12, 61, () => floorTile(true, 'Data Shop Floor', 'Cables snaking across anti-static tiles.'));
+    drawBoxWalls(tiles, z, 2, 56, 13, 62, true, true);
+    if (z === 0) {
+      setTile(tiles, z, 8, 56, doorTile(false));
+      setTile(tiles, z, 4, 58, terminalTile('Server Bank', 'Rows of blinking contraband data drives.'));
+      setTile(tiles, z, 5, 58, terminalTile('Server Bank', 'Rows of blinking contraband data drives.'));
+      setTile(tiles, z, 11, 60, stairsUpTile());
+      placeNeonHorizontal(tiles, 0, 3, 56, 'DATA', C_NEON_CYAN);
+    } else {
+      setTile(tiles, z, 11, 60, stairsDownTile());
+      setTile(tiles, z, 5, 59, terminalTile('Mainframe Node', 'Humming decryption terminal.'));
+    }
+    lights.push({ x: 7, y: 59, z, radius: 5.5, intensity: 0.75, color: { r: 95, g: 225, b: 255 } });
+  }
+}
+
+/**
+ * SE Block (x=36..106, y=43..63): Cyber-Garage, Winding South Alleys & South Tenements + Cross-Street Skybridge
+ */
+function buildSouthEastSprawl(tiles: Tile[][][], lights: LightSource[]): void {
+  // 1. Cyber-Garage & Chop Shop (x=37..55, y=44..55, Z=0..1)
+  for (let z = 0; z <= 1; z++) {
+    fillRect(tiles, z, 38, 45, 54, 54, () => floorTile(true, 'Garage Concrete', 'Oil-stained floor smelling of welding ozone.'));
+    drawBoxWalls(tiles, z, 37, 44, 55, 55, true, true);
+    if (z === 0) {
+      setTile(tiles, z, 44, 44, doorTile(false));
+      setTile(tiles, z, 45, 44, doorTile(false));
+      setTile(tiles, z, 55, 50, doorTile(false)); // East alley door
+      setTile(tiles, z, 40, 48, terminalTile('Diagnostic Lift', 'Hydraulic lift for tuning autonomous cabs.'));
+      setTile(tiles, z, 41, 48, terminalTile('Diagnostic Lift', 'Hydraulic lift for tuning autonomous cabs.'));
+      setTile(tiles, z, 53, 46, stairsUpTile());
+      placeNeonHorizontal(tiles, 0, 39, 44, 'GARAGE', C_NEON_AMBER);
+    } else {
+      setTile(tiles, z, 53, 46, stairsDownTile());
+      setTile(tiles, z, 41, 50, bedTile('Mechanic Cot', 'Grease-stained cot above the chop shop.'));
+    }
+    lights.push({ x: 46, y: 49, z, radius: 6.5, intensity: 0.8, color: { r: 255, g: 205, b: 125 } });
+  }
+
+  // Narrow South Alley with staggered kiosks/obstacles (x=56..63, y=43..62)
+  setTile(tiles, 0, 59, 47, hvacTile('Alley Generator', 'Loud diesel-hybrid backup generator.'));
+  setTile(tiles, 0, 58, 54, streetlampTile());
+  setTile(tiles, 0, 61, 58, terminalTile('Black-Market Drop', 'Encrypted parcel dropbox bolted to the wall.'));
+  lights.push({ x: 58, y: 54, z: 0, radius: 6.0, intensity: 0.78, color: { r: 255, g: 220, b: 135 } });
+
+  // 2. South Megablock Tenements (x=65..104, y=45..62, Z=0..2)
+  for (let z = 0; z <= 2; z++) {
+    fillRect(tiles, z, 66, 46, 103, 61, () =>
+      floorTile(true, 'Tenement Hallway', 'Narrow, dimly lit residential corridor.')
+    );
+    drawBoxWalls(tiles, z, 65, 45, 104, 62, true, true);
+
+    // Cramped internal rooms
+    for (let x = 66; x <= 103; x++) {
+      if (x !== 76 && x !== 89) setTile(tiles, z, x, 53, wallTile('─', true));
+    }
+    for (let y = 46; y <= 61; y++) {
+      if (y !== 50 && y !== 57) {
+        setTile(tiles, z, 82, y, wallTile('│', true));
+        setTile(tiles, z, 94, y, wallTile('│', true));
+      }
+    }
+    setTile(tiles, z, 76, 53, doorTile(false));
+    setTile(tiles, z, 89, 53, doorTile(false));
+
+    setTile(tiles, z, 68, 48, bedTile());
+    setTile(tiles, z, 85, 48, bedTile());
+    setTile(tiles, z, 98, 48, terminalTile('Comms Console', 'Crackling shortwave receiver.'));
+    setTile(tiles, z, 68, 58, bedTile());
+    setTile(tiles, z, 98, 58, bedTile());
+
+    if (z === 0) {
+      setTile(tiles, z, 65, 50, doorTile(false));
+      setTile(tiles, z, 76, 45, doorTile(false));
+    }
+    if (z === 1) {
+      setTile(tiles, z, 76, 45, doorTile(false)); // North skybridge over Cross-Street to Kowloon!
+    }
+    if (z < 2) setTile(tiles, z, 102, 59, stairsUpTile());
+    if (z > 0) setTile(tiles, z, 101, 59, stairsDownTile());
+
+    lights.push(
+      { x: 75, y: 50, z, radius: 6.5, intensity: 0.72, color: { r: 210, g: 225, b: 235 } },
+      { x: 95, y: 55, z, radius: 6.5, intensity: 0.7, color: { r: 210, g: 225, b: 235 } }
+    );
+  }
+
+  // 1F Skybridge spanning RIGHT OVER the East-West Cross-Street (x=76, y=30..44) connecting Kowloon & South Megablock!
+  buildSkybridgeVertical(tiles, lights, 1, 76, 30, 44);
+}
+
+export function createWorld(): WorldData {
+  const tiles: Tile[][][] = [];
+  for (let z = 0; z < WORLD_LEVELS; z++) {
+    const level: Tile[][] = [];
+    for (let y = 0; y < WORLD_HEIGHT; y++) {
+      const row: Tile[] = [];
+      for (let x = 0; x < WORLD_WIDTH; x++) {
+        if (z === 0) {
+          const isMainAve = x >= 22 && x <= 33;
+          const isCrossStreet = y >= 33 && y <= 41;
+          if (isMainAve || isCrossStreet) {
+            row.push(roadTileAt(x, y));
+          } else {
+            row.push(sidewalkTile());
+          }
+        } else {
+          row.push(emptyTile());
+        }
+      }
+      level.push(row);
+    }
+    tiles.push(level);
+  }
+
+  const lights: LightSource[] = [];
+
+  // Streetlamps along Main Avenue (avoiding intersection y=32..42)
+  const aveLampYs = [6, 16, 27, 46, 57];
+  for (const ly of aveLampYs) {
+    for (const lx of [21, 34]) {
+      setTile(tiles, 0, lx, ly, streetlampTile());
+      lights.push({
+        x: lx,
+        y: ly,
+        z: 0,
+        radius: 8.5,
+        intensity: 1.0,
+        color: { r: 255, g: 248, b: 205 },
+      });
+    }
+  }
+
+  // Streetlamps along East-West Cross-Street (avoiding intersection x=20..35)
+  const crossLampXs = [7, 17, 43, 57, 71, 86, 100];
+  for (const lx of crossLampXs) {
+    for (const ly of [32, 42]) {
+      setTile(tiles, 0, lx, ly, streetlampTile());
+      lights.push({
+        x: lx,
+        y: ly,
+        z: 0,
+        radius: 8.0,
+        intensity: 0.95,
+        color: { r: 255, g: 244, b: 198 },
+      });
+    }
+  }
+
+  // Build all districts & multi-story structures
+  buildHotelGroundFloor(tiles, lights);
+  buildCapsuleFloor(tiles, lights, 1, true, true);
+  buildCapsuleFloor(tiles, lights, 2, true, true);
+  buildHotelRoof(tiles, lights);
+  buildWestAnnex(tiles, lights);
+  buildNorthEastSprawl(tiles, lights);
+  buildSouthWestBazaar(tiles, lights);
+  buildSouthEastSprawl(tiles, lights);
+
+  const districts: DistrictZone[] = [
+    { name: 'Capsule Hotel', x1: 8, y1: 7, x2: 18, y2: 28 },
+    { name: 'West Service Alley', x1: 0, y1: 5, x2: 7, y2: 31 },
+    { name: 'Neon Avenue', x1: 20, y1: 0, x2: 35, y2: 63 },
+    { name: 'Cross-Street Overpass', x1: 0, y1: 32, x2: 107, y2: 42 },
+    { name: 'Noodle & Ripperdoc Alleys', x1: 36, y1: 0, x2: 69, y2: 31 },
+    { name: 'Kowloon Megablock', x1: 70, y1: 0, x2: 107, y2: 31 },
+    { name: 'Night-Market Bazaar', x1: 0, y1: 43, x2: 20, y2: 63 },
+    { name: 'South Sprawl & Garage', x1: 36, y1: 43, x2: 107, y2: 63 },
+  ];
+
+  const entities: Entity[] = [
+    {
+      id: 'player',
+      name: 'You (@)',
+      description: 'A drifter waking up in a sterile capsule hotel with 5 Cryptos to your name.',
+      glyph: '@',
+      fg: { r: 255, g: 224, b: 64 },
+      x: 13,
+      y: 22,
+      z: 1,
+      kind: 'player',
+    },
+    {
+      id: 'receptionist',
+      name: 'Hotel Receptionist',
+      description: 'A tired night-shift clerk behind acrylic glass, eyes glowing from a neural HUD.',
+      glyph: 'h',
+      fg: { r: 72, g: 132, b: 255 },
+      x: 10,
+      y: 13,
+      z: 0,
+      kind: 'receptionist',
+      homeX: 10,
+      homeY: 13,
+      dialogue: [
+        'Receptionist: "Checkout is at 08:00. Another night costs 5 Cryptos."',
+        'Receptionist: "2nd floor has a skybridge straight across the avenue to the Ripperdoc."',
+        'Receptionist: "Back alleys east of the street are packed tight — watch your wallet."',
+      ],
+    },
+    {
+      id: 'ripperdoc',
+      name: 'Ripperdoc Vance',
+      description: 'A chrome-handed street surgeon calibrating an optical implant.',
+      glyph: 'd',
+      fg: { r: 90, g: 245, b: 255 },
+      x: 45,
+      y: 16,
+      z: 1,
+      kind: 'guest',
+      dialogue: [
+        'Ripperdoc: "Need new optics? Come back when you have more than 5 Cryptos."',
+        'Ripperdoc: "You can cut upstairs to the skybridge if you want to skip the street."',
+      ],
+    },
+    {
+      id: 'noodle-cook',
+      name: 'Ramen Chef',
+      description: 'Stirring boiling synth-broth beneath a buzzing amber neon sign.',
+      glyph: 'n',
+      fg: { r: 255, g: 185, b: 70 },
+      x: 41,
+      y: 2,
+      z: 0,
+      kind: 'guest',
+      dialogue: ['Ramen Chef: "Hot noodles! Best broth in Sector 4, only 2 Cryptos!"'],
+    },
+    {
+      id: 'citizen-1',
+      name: 'Street Citizen',
+      description: 'A rain-coated commuter hurrying beneath the sodium streetlamps.',
+      glyph: 'c',
+      fg: { r: 84, g: 235, b: 72 },
+      x: 6,
+      y: 11,
+      z: 0,
+      kind: 'citizen',
+      aiTimer: 0.4,
+    },
+    {
+      id: 'citizen-2',
+      name: 'Street Citizen',
+      description: 'A night-shift worker checking a holo-wristband.',
+      glyph: 'c',
+      fg: { r: 84, g: 235, b: 72 },
+      x: 19,
+      y: 26,
+      z: 0,
+      kind: 'citizen',
+      aiTimer: 0.9,
+    },
+    {
+      id: 'citizen-3',
+      name: 'Alley Courier',
+      description: 'A nimble data-courier weaving through the cramped back-alleys.',
+      glyph: 'c',
+      fg: { r: 84, g: 235, b: 72 },
+      x: 52,
+      y: 16,
+      z: 0,
+      kind: 'citizen',
+      aiTimer: 0.5,
+    },
+    {
+      id: 'citizen-4',
+      name: 'Bazaar Shopper',
+      description: 'Haggling over secondhand cyberdecks in the night market.',
+      glyph: 'c',
+      fg: { r: 84, g: 235, b: 72 },
+      x: 9,
+      y: 49,
+      z: 0,
+      kind: 'citizen',
+      aiTimer: 0.8,
+    },
+    {
+      id: 'citizen-5',
+      name: 'Megablock Resident',
+      description: 'Smoking beneath the flickering courtyard lamp.',
+      glyph: 'c',
+      fg: { r: 100, g: 225, b: 145 },
+      x: 87,
+      y: 17,
+      z: 0,
+      kind: 'citizen',
+      aiTimer: 1.1,
+    },
+    {
+      id: 'drone-1',
+      name: 'Traffic Drone',
+      description: 'A hovering municipal sensor drone monitoring street traffic.',
+      glyph: '◄',
+      fg: { r: 235, g: 242, b: 248 },
+      x: 36,
+      y: 21,
+      z: 0,
+      kind: 'drone',
+      aiTimer: 0.7,
+    },
+    {
+      id: 'guest-2f',
+      name: 'Sleepless Guest',
+      description: 'A fellow capsule tenant pacing the 2nd floor corridor.',
+      glyph: 'c',
+      fg: { r: 100, g: 215, b: 195 },
+      x: 13,
+      y: 16,
+      z: 2,
+      kind: 'guest',
+      aiTimer: 1.2,
+    },
+  ];
+
+  // Vehicles: Vertical traffic on Main Avenue + Horizontal traffic on Cross-Street!
+  const vehicles: Vehicle[] = [
+    {
+      id: 'car-n1',
+      name: 'Kuroda Sedan (Autonomous)',
+      description: 'A boxy white autonomous cab gliding north along wet asphalt.',
+      x: 23,
+      y: 25,
+      z: 0,
+      width: 3,
+      height: 5,
+      dx: 0,
+      dy: -1,
+      speed: 3.4,
+      bodyColor: { r: 235, g: 238, b: 242 },
+      glassColor: { r: 165, g: 178, b: 190 },
+      trimColor: { r: 255, g: 235, b: 150 },
+    },
+    {
+      id: 'car-s1',
+      name: 'Arasaka Cruiser',
+      description: 'A sleek dark-cyan corporate cruiser humming southbound.',
+      x: 29,
+      y: 4,
+      z: 0,
+      width: 3,
+      height: 5,
+      dx: 0,
+      dy: 1,
+      speed: 2.8,
+      bodyColor: { r: 155, g: 195, b: 215 },
+      glassColor: { r: 95, g: 135, b: 155 },
+      trimColor: { r: 255, g: 95, b: 95 },
+    },
+    {
+      id: 'car-w1',
+      name: 'Neon Delivery Van',
+      description: 'An amber-lit courier van zipping west across the sprawl.',
+      x: 78,
+      y: 34,
+      z: 0,
+      width: 5,
+      height: 3,
+      dx: -1,
+      dy: 0,
+      speed: 3.6,
+      bodyColor: { r: 220, g: 185, b: 120 },
+      glassColor: { r: 140, g: 125, b: 95 },
+      trimColor: { r: 255, g: 240, b: 150 },
+    },
+    {
+      id: 'car-e1',
+      name: 'Syndicate Coupe',
+      description: 'A low-slung magenta-trimmed coupe heading east.',
+      x: 8,
+      y: 38,
+      z: 0,
+      width: 5,
+      height: 3,
+      dx: 1,
+      dy: 0,
+      speed: 4.0,
+      bodyColor: { r: 195, g: 145, b: 210 },
+      glassColor: { r: 120, g: 95, b: 145 },
+      trimColor: { r: 255, g: 235, b: 160 },
+    },
+  ];
+
+  return {
+    width: WORLD_WIDTH,
+    height: WORLD_HEIGHT,
+    levels: WORLD_LEVELS,
+    levelNames: [
+      'GF — Street & Alleys',
+      '1F — Upper Walkways',
+      '2F — Skybridge Level',
+      '3F — Megacity Roofs',
+    ],
+    districts,
+    tiles,
+    lights,
+    entities,
+    vehicles,
+  };
+}

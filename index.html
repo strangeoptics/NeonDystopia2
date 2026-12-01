@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NeonDystopia — Cyberpunk ASCII Roguelike</title>
+  </head>
+  <body>
+    <div id="app">
+      <aside id="sidebar">
+        <section class="panel" id="stats-panel">
+          <div class="panel-header">Player Stats</div>
+          <div class="stats-body" id="stats-body"></div>
+        </section>
+
+        <section class="panel" id="level-panel">
+          <div class="panel-header">Elevation &amp; Controls</div>
+          <div class="level-body" id="level-body"></div>
+        </section>
+      </aside>
+
+      <main id="viewport-container">
+        <canvas id="game-canvas"></canvas>
+      </main>
+
+      <footer id="bottom-bar">
+        <section class="panel bottom-panel" id="log-panel">
+          <div class="panel-title-inline">├─Log─┤</div>
+          <div id="log-messages"></div>
+        </section>
+
+        <section class="panel bottom-panel" id="mouseview-panel">
+          <div class="panel-title-inline">├─Mouseview─┤</div>
+          <div id="mouseview-content"></div>
+        </section>
+      </footer>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

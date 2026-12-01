@@ -1,0 +1,116 @@
+export type TileKind =
+  | 'empty'
+  | 'asphalt'
+  | 'sidewalk'
+  | 'floor'
+  | 'carpet'
+  | 'wall'
+  | 'door_closed'
+  | 'door_open'
+  | 'hatch_closed'
+  | 'hatch_open'
+  | 'bed'
+  | 'counter'
+  | 'stairs_up'
+  | 'stairs_down'
+  | 'stairs_both'
+  | 'landing'
+  | 'streetlamp'
+  | 'terminal'
+  | 'railing'
+  | 'neon_sign'
+  | 'hvac';
+
+export interface RGB {
+  r: number;
+  g: number;
+  b: number;
+}
+
+export interface Tile {
+  kind: TileKind;
+  glyph: string;
+  fg: RGB;
+  bg?: RGB;
+  walkable: boolean;
+  blocksLight: boolean;
+  name: string;
+  description: string;
+  indoor: boolean;
+}
+
+export interface LightSource {
+  x: number;
+  y: number;
+  z: number;
+  radius: number;
+  intensity: number;
+  color: RGB;
+  flicker?: boolean;
+}
+
+export interface Entity {
+  id: string;
+  name: string;
+  description: string;
+  glyph: string;
+  fg: RGB;
+  x: number;
+  y: number;
+  z: number;
+  kind: 'player' | 'receptionist' | 'citizen' | 'guest' | 'drone';
+  aiTimer?: number;
+  homeX?: number;
+  homeY?: number;
+  dialogue?: string[];
+}
+
+export interface Vehicle {
+  id: string;
+  name: string;
+  description: string;
+  x: number; // top-left x (float for smooth movement)
+  y: number; // top-left y (float for smooth movement)
+  z: number;
+  width: number;
+  height: number;
+  dx: number; // +1 east, -1 west, 0 none
+  dy: number; // +1 south, -1 north, 0 none
+  speed: number; // tiles per second
+  bodyColor: RGB;
+  glassColor: RGB;
+  trimColor: RGB;
+}
+
+export interface PlayerStats {
+  hp: number;
+  maxHp: number;
+  attack: number;
+  defense: number;
+  cryptos: number;
+}
+
+export interface LogMessage {
+  text: string;
+  tone?: 'normal' | 'highlight' | 'info';
+}
+
+export interface DistrictZone {
+  name: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+export interface WorldData {
+  width: number;
+  height: number;
+  levels: number;
+  levelNames: string[];
+  districts: DistrictZone[];
+  tiles: Tile[][][]; // [z][y][x]
+  lights: LightSource[];
+  entities: Entity[];
+  vehicles: Vehicle[];
+}
