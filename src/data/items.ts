@@ -14,8 +14,10 @@ export type ItemTemplateId =
   | 'monowire_blade'
   | 'thermal_katana'
   | 'void_monoblade'
+  | 'singularity_scalpel'
   | 'subdermal_kevlar'
   | 'biomesh_exosuit'
+  | 'reactor_aegis'
   | 'corp_shard';
 
 type ItemBlueprint = Omit<Item, 'id'>;
@@ -102,43 +104,65 @@ export const ITEM_TEMPLATES: Record<ItemTemplateId, ItemBlueprint> = {
   },
   shock_baton: {
     name: 'Shock Baton',
-    description: 'Compact stun baton humming with static charge (+3 Attack).',
+    description: 'Compact stun baton humming with static charge (+3 Attack · Blunt).',
     glyph: '/',
     fg: { r: 92, g: 225, b: 255 },
     category: 'weapon',
     attackBonus: 3,
+    cutStyle: 'blunt',
   },
   pipe_wrench: {
     name: 'Pneumatic Pipe Wrench',
-    description: 'Hydraulic salvage tool hits like a sledgehammer (+4 Attack).',
+    description: 'Hydraulic salvage tool hits like a sledgehammer (+4 Attack · Blunt).',
     glyph: '/',
     fg: { r: 225, g: 168, b: 85 },
     category: 'weapon',
     attackBonus: 4,
+    cutStyle: 'blunt',
   },
   monowire_blade: {
     name: 'Monowire Blade',
-    description: 'Razor-sharp corporate prototype blade hidden on the rooftop (+5 Attack).',
+    description: 'Razor-sharp corporate prototype blade hidden on the rooftop (+5 Attack · Precision Cut).',
     glyph: '/',
     fg: { r: 255, g: 95, b: 205 },
     category: 'weapon',
     attackBonus: 5,
+    cutStyle: 'precision',
   },
   thermal_katana: {
     name: 'Thermal Katana',
-    description: 'A high-frequency heated blade stashed inside the metro substation (+6 Attack).',
+    description: 'High-frequency heated blade stashed in the metro (+6 Attack · Seared Cut, slower decay).',
     glyph: '/',
     fg: { r: 255, g: 120, b: 64 },
     category: 'weapon',
     attackBonus: 6,
+    cutStyle: 'thermal',
   },
   void_monoblade: {
     name: 'Void-Edge Monoblade',
-    description: 'An experimental black-chrome blade humming with abyssal resonance (+9 Attack).',
+    description: 'Experimental black-chrome blade humming with abyssal resonance (+9 Attack · Precision Cut).',
     glyph: '/',
     fg: { r: 255, g: 85, b: 215 },
     category: 'weapon',
     attackBonus: 9,
+    cutStyle: 'precision',
+  },
+  singularity_scalpel: {
+    name: 'Singularity Scalpel',
+    description: 'Zero-micron molecular sushi blade prized by master chefs (+13 Attack · Precision Cut).',
+    glyph: '/',
+    fg: { r: 255, g: 215, b: 92 },
+    category: 'weapon',
+    attackBonus: 13,
+    cutStyle: 'precision',
+  },
+  reactor_aegis: {
+    name: 'Reactor Aegis Suit',
+    description: 'Radiation-shielded cryo-exosuit salvaged from the B4 bio-reactor trenches (+10 Defense).',
+    glyph: '[',
+    fg: { r: 105, g: 235, b: 255 },
+    category: 'armor',
+    defenseBonus: 10,
   },
   corp_shard: {
     name: 'Corp Data Shard',

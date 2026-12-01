@@ -3,6 +3,7 @@ import { spawnNpc } from '../data/npcs';
 import { DistrictZone, Entity, LightSource, RGB, Tile, Vehicle, WorldItem } from '../types';
 import {
   alleyTile,
+  B2_Z,
   bedTile,
   buildSkybridgeHorizontal,
   buildSkybridgeVertical,
@@ -666,7 +667,7 @@ export function buildSurfaceWorld(): {
   buildSouthWestBazaar(tiles, lights);
   buildSouthEastSprawl(tiles, lights);
 
-  // 5 Cast-iron street manholes (Kanaldeckel) leading straight down to B2 Upper Sewers (z = 1)
+  // 5 Cast-iron street manholes (Kanaldeckel) leading straight down to B2 Upper Sewers (B2_Z)
   for (const [mx, my] of [
     [7, 20],
     [52, 22],
@@ -674,7 +675,7 @@ export function buildSurfaceWorld(): {
     [58, 51],
     [89, 17],
   ]) {
-    setTile(tiles, 0, mx, my, manholeTile(1));
+    setTile(tiles, 0, mx, my, manholeTile(B2_Z));
   }
 
   // Player + Surface NPCs & Enemies via central NPC catalog

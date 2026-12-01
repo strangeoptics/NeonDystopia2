@@ -2,9 +2,13 @@ import { LightSource, RGB, Tile, TileKind } from '../types';
 
 export const WORLD_WIDTH = 108;
 export const WORLD_HEIGHT = 64;
-export const WORLD_LEVELS = 7; // 0: B3 Abyssal Sump, 1: B2 Sewers, 2: B1 Metro, 3: GF Street, 4: 1F, 5: 2F, 6: 3F Roof
-export const GROUND_Z = 3;
-export const PLAYER_START_Z = 4;
+export const WORLD_LEVELS = 8; // 0: B4 Bio-Reactor, 1: B3 Abyssal Sump, 2: B2 Sewers, 3: B1 Metro, 4: GF, 5: 1F, 6: 2F, 7: 3F
+export const B4_Z = 0;
+export const B3_Z = 1;
+export const B2_Z = 2;
+export const B1_Z = 3;
+export const GROUND_Z = 4;
+export const PLAYER_START_Z = 5;
 
 export const C_DOT: RGB = { r: 215, g: 222, b: 226 };
 export const C_ASPHALT: RGB = { r: 72, g: 78, b: 90 };

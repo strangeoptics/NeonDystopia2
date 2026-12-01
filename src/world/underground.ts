@@ -2,6 +2,9 @@ import { spawnItem } from '../data/items';
 import { spawnNpc } from '../data/npcs';
 import { Entity, LightSource, RGB, Tile, Vehicle, WorldItem } from '../types';
 import {
+  B2_Z,
+  B3_Z,
+  B4_Z,
   bedTile,
   C_NEON_CYAN,
   counterTile,
@@ -231,7 +234,7 @@ export function buildUpperSewers(
     lights.push({ x: mx, y: my, z: zLevel, radius: 5.5, intensity: 0.72, color: { r: 165, g: 215, b: 185 } });
   }
 
-  // 3 Deep Drainage Shafts DOWN to B3 (z = 0)
+  // 3 Deep Drainage Shafts DOWN to B3 (B3_Z)
   const deepShafts: Array<[number, number]> = [
     [16, 29],
     [52, 37],
@@ -243,7 +246,7 @@ export function buildUpperSewers(
       0,
       sx,
       sy,
-      stairsDownTile(0, 'Abyssal Drain Shaft (Down to B3)', 'A dark, echoing shaft descending into the deep bio-luminous sump. Press > or E.')
+      stairsDownTile(B3_Z, 'Abyssal Drain Shaft (Down to B3)', 'A dark, echoing shaft descending into the deep bio-luminous sump. Press > or E.')
     );
     lights.push({ x: sx, y: sy, z: zLevel, radius: 5.5, intensity: 0.75, color: { r: 115, g: 245, b: 180 }, flicker: true });
   }
@@ -331,7 +334,7 @@ export function buildAbyssalSump(
   fillRect(b3, 0, 77, 32, 84, 35, abyssWater);
   for (let y = 32; y <= 35; y++) setTile(b3, 0, 80, y, bridge());
 
-  // 3 Ladders UP to B2 (z = 1)
+  // 3 Ladders UP to B2 (B2_Z)
   for (const [sx, sy] of [
     [16, 29],
     [52, 37],
@@ -342,8 +345,23 @@ export function buildAbyssalSump(
       0,
       sx,
       sy,
-      stairsUpTile(1, 'Drain Shaft Ladder (Up to B2)', 'Slimy iron ladder climbing back up to the Upper Sewers. Press < or E.')
+      stairsUpTile(B2_Z, 'Drain Shaft Ladder (Up to B2)', 'Slimy iron ladder climbing back up to the Upper Sewers. Press < or E.')
     );
+  }
+
+  // 2 Deep Bio-Reactor Shafts DOWN to B4 — Bio-Reactor Trenches (B4_Z)
+  for (const [bx, by] of [
+    [50, 36],
+    [83, 36],
+  ]) {
+    setTile(
+      b3,
+      0,
+      bx,
+      by,
+      stairsDownTile(B4_Z, 'Bio-Reactor Trench Shaft (Down to B4)', 'A radiation-marked vertical chute dropping into the deepest corporate bio-reactor trenches. Press > or E.')
+    );
+    lights.push({ x: bx, y: by, z: zLevel, radius: 5.0, intensity: 0.8, color: { r: 255, g: 165, b: 65 }, flicker: true });
   }
 
   lights.push(
@@ -372,4 +390,115 @@ export function buildAbyssalSump(
   );
 
   return b3[0];
+}
+
+/**
+ * B4 — Bio-Reactor Trenches (z = 0):
+ * The deepest, surreal corporate bio-waste trenches far beneath the Abyssal Sump.
+ * Glowing plasma coolant canals, leaking cryo-vats, and ultra-rare apex sashimi horrors!
+ */
+export function buildBioReactorTrenches(
+  zLevel: number,
+  lights: LightSource[],
+  entities: Entity[],
+  items: WorldItem[]
+): Tile[][] {
+  const voidBedrock = () =>
+    makeTile('wall', ' ', { r: 10, g: 8, b: 16 }, false, true, 'Deep Crust Bedrock', 'Crushing subterranean bedrock beneath the megacity.', true);
+  const reactorWall = () =>
+    makeTile('wall', '▓', { r: 108, g: 64, b: 92 }, false, true, 'Lead-Lined Reactor Wall', 'Corroded radiation shielding streaked with luminous condensation.', true);
+  const trenchFloor = () =>
+    makeTile('floor', '·', { r: 118, g: 132, b: 148 }, true, false, 'Insulated Trench Grate', 'Reinforced reactor-trench flooring vibrating with deep bass hum.', true);
+  const plasmaBridge = () =>
+    makeTile('carpet', '░', { r: 185, g: 162, b: 120 }, true, false, 'Cryo-Pipe Catwalk', 'Narrow insulated bridge suspended above glowing reactor coolant.', true);
+  const plasmaCoolant = () =>
+    makeTile('water', '~', { r: 95, g: 220, b: 255 }, false, false, 'Luminous Reactor Coolant', 'Superheated bio-plasma runoff glowing electric cyan and amber.', true, { r: 12, g: 24, b: 44 });
+
+  const b4: Tile[][][] = [
+    Array.from({ length: WORLD_HEIGHT }, () => Array.from({ length: WORLD_WIDTH }, () => voidBedrock())),
+  ];
+
+  const carveChamber = (x1: number, y1: number, x2: number, y2: number) => {
+    for (let y = y1 - 1; y <= y2 + 1; y++) {
+      for (let x = x1 - 1; x <= x2 + 1; x++) {
+        if (b4[0][y]?.[x]?.kind === 'wall' && b4[0][y][x].glyph === ' ') {
+          setTile(b4, 0, x, y, reactorWall());
+        }
+      }
+    }
+    fillRect(b4, 0, x1, y1, x2, y2, trenchFloor);
+  };
+
+  // West Coolant Landing (around shaft 50,36)
+  carveChamber(44, 30, 56, 42);
+  fillRect(b4, 0, 46, 32, 54, 34, plasmaCoolant);
+  setTile(b4, 0, 50, 32, plasmaBridge());
+  setTile(b4, 0, 50, 33, plasmaBridge());
+  setTile(b4, 0, 50, 34, plasmaBridge());
+
+  // Central Bio-Reactor Core Vault (x = 58..75, y = 26..44) with luminous coolant moat & central core dais!
+  carveChamber(56, 34, 59, 38);
+  carveChamber(58, 26, 75, 44);
+  fillRect(b4, 0, 61, 29, 72, 41, plasmaCoolant);
+  fillRect(b4, 0, 64, 32, 69, 38, trenchFloor);
+  // 4 Catwalks into the Core Vault
+  for (let x = 61; x <= 63; x++) setTile(b4, 0, x, 35, plasmaBridge());
+  for (let x = 70; x <= 72; x++) setTile(b4, 0, x, 35, plasmaBridge());
+  for (let y = 29; y <= 31; y++) setTile(b4, 0, 66, y, plasmaBridge());
+  for (let y = 39; y <= 41; y++) setTile(b4, 0, 66, y, plasmaBridge());
+
+  // East Cryo-Vat Chamber (around shaft 83,36)
+  carveChamber(75, 34, 78, 38);
+  carveChamber(78, 29, 89, 42);
+  fillRect(b4, 0, 80, 31, 87, 33, plasmaCoolant);
+  setTile(b4, 0, 83, 31, plasmaBridge());
+  setTile(b4, 0, 83, 32, plasmaBridge());
+  setTile(b4, 0, 83, 33, plasmaBridge());
+
+  // Ancient leaking corporate Bio-Vat Terminals
+  setTile(b4, 0, 45, 31, terminalTile('Bio-Vat Console', 'Displays ruptured containment logs from 2079.'));
+  setTile(b4, 0, 60, 27, terminalTile('Core Telemetry', 'Warning: Unclassified apex biomass detected in Vault.'));
+  setTile(b4, 0, 88, 30, terminalTile('Cryo Regulator', 'Maintaining sub-zero coolant pressure in Trench 4.'));
+
+  // 2 Ascent Ladders UP back to B3 — Abyssal Sump (B3_Z)
+  for (const [bx, by] of [
+    [50, 36],
+    [83, 36],
+  ]) {
+    setTile(
+      b4,
+      0,
+      bx,
+      by,
+      stairsUpTile(B3_Z, 'Bio-Reactor Shaft Ladder (Up to B3)', 'Reinforced ladder climbing back up to the Abyssal Sump. Press < or E.')
+    );
+  }
+
+  // Intense plasma-cyan, crimson, and golden reactor lighting
+  lights.push(
+    { x: 50, y: 36, z: zLevel, radius: 8.0, intensity: 0.9, color: { r: 95, g: 225, b: 255 } },
+    { x: 66, y: 35, z: zLevel, radius: 11.0, intensity: 1.05, color: { r: 255, g: 195, b: 85 }, flicker: true },
+    { x: 61, y: 29, z: zLevel, radius: 7.0, intensity: 0.82, color: { r: 255, g: 75, b: 125 } },
+    { x: 72, y: 41, z: zLevel, radius: 7.0, intensity: 0.82, color: { r: 95, g: 225, b: 255 } },
+    { x: 83, y: 36, z: zLevel, radius: 8.0, intensity: 0.9, color: { r: 195, g: 145, b: 255 }, flicker: true }
+  );
+
+  // Ultra-Rare B4 Apex Abominations
+  entities.push(
+    spawnNpc('plasma_nautilus', 48, 39, zLevel),
+    spawnNpc('cryo_seraph', 81, 39, zLevel),
+    spawnNpc('null_hydra', 66, 28, zLevel),
+    spawnNpc('plasma_nautilus', 73, 36, zLevel),
+    spawnNpc('abyssal_sovereign', 67, 35, zLevel)
+  );
+
+  // Legendary B4 Loot
+  items.push(
+    spawnItem('singularity_scalpel', 68, 34, zLevel),
+    spawnItem('reactor_aegis', 65, 37, zLevel),
+    spawnItem('abyss_nano_vial', 46, 40, zLevel),
+    spawnItem('abyss_nano_vial', 87, 40, zLevel)
+  );
+
+  return b4[0];
 }

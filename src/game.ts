@@ -4,9 +4,15 @@ import { computeLighting, TileLight } from './lighting';
 import { RainSystem } from './rain';
 import { AsciiRenderer, CellInspection } from './renderer';
 import { NpcSystem } from './systems/npcSystem';
+import {
+  calculateMeatValue,
+  CUT_QUALITY_META,
+  decayMeatTurn,
+  getFreshnessGrade,
+} from './systems/sashimiSystem';
 import { TrafficSystem } from './systems/trafficSystem';
 import { Entity, Item, LogMessage, PlayerStats, WorldData } from './types';
-import { createWorld, PLAYER_START_Z } from './world';
+import { B1_Z, B2_Z, B3_Z, B4_Z, createWorld, PLAYER_START_Z } from './world';
 
 export class NeonDystopiaGame {
   private world: WorldData;
@@ -83,11 +89,16 @@ export class NeonDystopiaGame {
     return this.world.entities[0];
   }
 
+  private getEquippedWeapon(): Item | undefined {
+    return this.inventory.find((it) => it.category === 'weapon' && it.equipped);
+  }
+
   private getDistrictAt(x: number, y: number): string {
     if (this.player) {
-      if (this.player.z === 0) return 'Abyssal Sump (B3)';
-      if (this.player.z === 1) return 'Upper Sewers (B2)';
-      if (this.player.z === 2) return 'Undercity Metro (B1)';
+      if (this.player.z === B4_Z) return 'Bio-Reactor Trenches (B4)';
+      if (this.player.z === B3_Z) return 'Abyssal Sump (B3)';
+      if (this.player.z === B2_Z) return 'Upper Sewers (B2)';
+      if (this.player.z === B1_Z) return 'Undercity Metro (B1)';
     }
     for (const d of this.world.districts) {
       if (x >= d.x1 && x <= d.x2 && y >= d.y1 && y <= d.y2) {
@@ -270,7 +281,13 @@ export class NeonDystopiaGame {
     const blocker = this.world.entities.find((ent) => ent !== p && ent.z === p.z && ent.x === nx && ent.y === ny);
     if (blocker) {
       if (blocker.hostile) {
-        this.npcs.attackEnemy(this.world, blocker, this.stats, (t, tone) => this.addLog(t, tone));
+        this.npcs.attackEnemy(
+          this.world,
+          blocker,
+          this.stats,
+          (t, tone) => this.addLog(t, tone),
+          this.getEquippedWeapon()
+        );
         this.runEnemyTurn();
         return;
       }
@@ -319,6 +336,11 @@ export class NeonDystopiaGame {
 
   private runEnemyTurn(): void {
     if (this.isDead) return;
+    const meatChanged = decayMeatTurn(this.inventory, this.world.items, (t, tone) => this.addLog(t, tone));
+    if (meatChanged) {
+      this.renderInventory();
+    }
+
     const flatlined = this.npcs.runEnemyTurn(
       this.world,
       this.player,
@@ -399,6 +421,7 @@ export class NeonDystopiaGame {
 
     this.addLog(`You move to ${this.world.levelNames[targetZ]}.`, 'highlight');
     this.renderLevelPanel();
+    this.runEnemyTurn();
   }
 
   private recomputeStats(): void {
@@ -478,6 +501,18 @@ export class NeonDystopiaGame {
       }
       this.recomputeStats();
       this.renderInventory();
+      return;
+    }
+
+    if (item.category === 'meat') {
+      const fresh = Math.round(item.freshness ?? 0);
+      const grade = getFreshnessGrade(fresh);
+      const cutLabel = CUT_QUALITY_META[item.cutQuality ?? 'standard'].label;
+      const val = calculateMeatValue(item);
+      this.addLog(
+        `${item.name} — ${fresh}% ${grade.label} · ${cutLabel} · Est. ${val > 0 ? `${val}₵` : 'Spoiled (0₵)'}.`,
+        val > 0 ? 'info' : 'danger'
+      );
       return;
     }
 
@@ -594,6 +629,17 @@ export class NeonDystopiaGame {
         badge.className = 'inv-badge';
         badge.textContent = '[E]';
         row.appendChild(badge);
+      } else if (item.category === 'meat') {
+        const fresh = Math.round(item.freshness ?? 0);
+        const grade = getFreshnessGrade(fresh);
+        const val = calculateMeatValue(item);
+        const cutLabel = CUT_QUALITY_META[item.cutQuality ?? 'standard'].label;
+        row.title = `${item.name} (${fresh}% ${grade.label} · ${cutLabel} · Est. ${val}₵) — ${item.description}`;
+        const meta = document.createElement('span');
+        meta.className = 'inv-meat-meta';
+        meta.style.color = grade.color;
+        meta.textContent = val > 0 ? `${fresh}%·${val}₵` : 'SPOIL';
+        row.appendChild(meta);
       }
 
       const dropBtn = document.createElement('button');
@@ -677,7 +723,15 @@ export class NeonDystopiaGame {
       }
     } else if (info.item) {
       title = info.item.item.name;
-      desc = `${info.item.item.description} (Stand on tile & press G)`;
+      if (info.item.item.category === 'meat') {
+        const fresh = Math.round(info.item.item.freshness ?? 0);
+        const grade = getFreshnessGrade(fresh);
+        const cutLabel = CUT_QUALITY_META[info.item.item.cutQuality ?? 'standard'].label;
+        const val = calculateMeatValue(info.item.item);
+        desc = `[${fresh}% ${grade.label} · ${cutLabel} · ~${val}₵] ${info.item.item.description} (Press G)`;
+      } else {
+        desc = `${info.item.item.description} (Stand on tile & press G)`;
+      }
     }
 
     this.mouseviewEl.innerHTML = `

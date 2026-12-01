@@ -1,6 +1,7 @@
 import { spawnCredchip } from '../data/items';
 import { FovSystem } from '../fov';
-import { Entity, LogMessage, PlayerStats, WorldData } from '../types';
+import { Entity, Item, LogMessage, PlayerStats, WorldData } from '../types';
+import { calculateMeatValue, createMeatItem, CUT_QUALITY_META, getCutQualityForWeapon } from './sashimiSystem';
 import { TrafficSystem } from './trafficSystem';
 
 export type LogFn = (text: string, tone?: LogMessage['tone']) => void;
@@ -29,7 +30,13 @@ export class NpcSystem {
     }
   }
 
-  public attackEnemy(world: WorldData, enemy: Entity, stats: PlayerStats, log: LogFn): void {
+  public attackEnemy(
+    world: WorldData,
+    enemy: Entity,
+    stats: PlayerStats,
+    log: LogFn,
+    equippedWeapon?: Item
+  ): void {
     const enemyDef = enemy.defense ?? 0;
     const variance = Math.floor(Math.random() * 4) - 1; // -1..+2
     const isCrit = Math.random() < 0.15;
@@ -42,6 +49,21 @@ export class NpcSystem {
     if (enemy.hp <= 0) {
       const idx = world.entities.indexOf(enemy);
       if (idx !== -1) world.entities.splice(idx, 1);
+
+      if (enemy.meatDrop) {
+        const cutQuality = getCutQualityForWeapon(equippedWeapon);
+        const meatItem = createMeatItem(enemy, cutQuality);
+        if (meatItem) {
+          world.items.push({ x: enemy.x, y: enemy.y, z: enemy.z, item: meatItem });
+          const cutLabel = CUT_QUALITY_META[cutQuality].label;
+          const estVal = calculateMeatValue(meatItem);
+          log(
+            `${isCrit ? 'CRITICAL! ' : ''}Harvested ${meatItem.name} [${cutLabel}, 100% Fresh, ~${estVal}₵]!`,
+            'highlight'
+          );
+          return;
+        }
+      }
 
       const bounty = enemy.lootCryptos ?? 5;
       world.items.push(

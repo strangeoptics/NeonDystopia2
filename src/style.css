@@ -170,6 +170,12 @@ body {
   font-weight: bold;
 }
 
+.inv-meat-meta {
+  font-size: 10px;
+  font-weight: bold;
+  white-space: nowrap;
+}
+
 .inv-drop {
   background: transparent;
   border: 1px solid #6b7673;

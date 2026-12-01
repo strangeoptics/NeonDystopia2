@@ -58,6 +58,14 @@ export interface LightSource {
   coneCos?: number;
 }
 
+export interface MeatDropSpec {
+  name: string;
+  description: string;
+  fg: RGB;
+  baseValue: number;
+  tier: 1 | 2 | 3;
+}
+
 export interface Entity {
   id: string;
   name: string;
@@ -79,6 +87,7 @@ export interface Entity {
   defense?: number;
   aggroRange?: number;
   lootCryptos?: number;
+  meatDrop?: MeatDropSpec;
   hitFlash?: number;
 }
 
@@ -103,7 +112,10 @@ export interface Vehicle {
   trimColor: RGB;
 }
 
-export type ItemCategory = 'consumable' | 'weapon' | 'armor' | 'currency' | 'keycard' | 'junk';
+export type ItemCategory = 'consumable' | 'weapon' | 'armor' | 'currency' | 'keycard' | 'meat' | 'junk';
+
+export type WeaponCutStyle = 'blunt' | 'standard' | 'precision' | 'thermal';
+export type CutQuality = 'mangled' | 'standard' | 'clean' | 'seared';
 
 export interface Item {
   id: string;
@@ -117,6 +129,15 @@ export interface Item {
   defenseBonus?: number;
   cryptoValue?: number;
   equipped?: boolean;
+  /** Weapon harvesting style (determines meat cut quality) */
+  cutStyle?: WeaponCutStyle;
+  /** Harvested sashimi meat metadata */
+  freshness?: number;
+  maxFreshness?: number;
+  decayPerTurn?: number;
+  cutQuality?: CutQuality;
+  baseMeatValue?: number;
+  meatTier?: 1 | 2 | 3;
 }
 
 export interface WorldItem {

@@ -22,7 +22,12 @@ export type NpcTemplateId =
   | 'wire_leech'
   | 'spore_walker'
   | 'glass_chimera'
-  | 'sump_leviathan';
+  | 'sump_leviathan'
+  // B4 Bio-Reactor Trenches Apex Abominations
+  | 'plasma_nautilus'
+  | 'cryo_seraph'
+  | 'null_hydra'
+  | 'abyssal_sovereign';
 
 type NpcBlueprint = Omit<Entity, 'id' | 'x' | 'y' | 'z'>;
 
@@ -156,6 +161,13 @@ export const NPC_TEMPLATES: Record<NpcTemplateId, NpcBlueprint> = {
     defense: 1,
     aggroRange: 8,
     lootCryptos: 6,
+    meatDrop: {
+      name: 'Gutter-Rat Cutlet',
+      description: 'Stringy B2 street-meat prized by shady mobile food carts.',
+      fg: { r: 225, g: 155, b: 120 },
+      baseValue: 12,
+      tier: 1,
+    },
   },
   toxic_slime: {
     name: 'Toxic Sludge Slime',
@@ -170,6 +182,13 @@ export const NPC_TEMPLATES: Record<NpcTemplateId, NpcBlueprint> = {
     defense: 2,
     aggroRange: 7,
     lootCryptos: 12,
+    meatDrop: {
+      name: 'Acid-Slime Jelly',
+      description: 'Tangy, translucent B2 gelatin served chilled with synth-soy.',
+      fg: { r: 120, g: 255, b: 115 },
+      baseValue: 22,
+      tier: 1,
+    },
   },
   sewer_scavenger: {
     name: 'Sewer Scavenger',
@@ -198,6 +217,13 @@ export const NPC_TEMPLATES: Record<NpcTemplateId, NpcBlueprint> = {
     defense: 4,
     aggroRange: 9,
     lootCryptos: 24,
+    meatDrop: {
+      name: 'Bloat-Gator Tail Fillet',
+      description: 'Firm, smoky-sweet B2 tail meat popular in neon izakayas.',
+      fg: { r: 115, g: 235, b: 165 },
+      baseValue: 40,
+      tier: 1,
+    },
   },
 
   // --- B3 Abyssal Sump Bizarre Horrors ---
@@ -214,6 +240,13 @@ export const NPC_TEMPLATES: Record<NpcTemplateId, NpcBlueprint> = {
     defense: 2,
     aggroRange: 9,
     lootCryptos: 20,
+    meatDrop: {
+      name: 'Volt-Leech Sashimi',
+      description: 'Tingly B3 delicacy that numbs the tongue with residual micro-voltage.',
+      fg: { r: 135, g: 215, b: 255 },
+      baseValue: 55,
+      tier: 2,
+    },
   },
   spore_walker: {
     name: 'Spore-Walker',
@@ -228,6 +261,13 @@ export const NPC_TEMPLATES: Record<NpcTemplateId, NpcBlueprint> = {
     defense: 4,
     aggroRange: 9,
     lootCryptos: 28,
+    meatDrop: {
+      name: 'Luminescent Spore-Cap',
+      description: 'Aromatic glowing B3 truffle-mycelium prized in cyber-sushi lounges.',
+      fg: { r: 245, g: 120, b: 255 },
+      baseValue: 70,
+      tier: 2,
+    },
   },
   glass_chimera: {
     name: 'Glass-Eyed Chimera',
@@ -242,6 +282,13 @@ export const NPC_TEMPLATES: Record<NpcTemplateId, NpcBlueprint> = {
     defense: 5,
     aggroRange: 10,
     lootCryptos: 38,
+    meatDrop: {
+      name: 'Marbled Chimera Loin',
+      description: 'Impossibly tender vat-grown B3 cut with iridescent fat marbling.',
+      fg: { r: 140, g: 255, b: 235 },
+      baseValue: 95,
+      tier: 2,
+    },
   },
   sump_leviathan: {
     name: 'The Sump Leviathan',
@@ -256,6 +303,99 @@ export const NPC_TEMPLATES: Record<NpcTemplateId, NpcBlueprint> = {
     defense: 6,
     aggroRange: 10,
     lootCryptos: 75,
+    meatDrop: {
+      name: 'Leviathan Otoro Belly',
+      description: 'Legendary fatty B3 belly cut sought by corporate penthouse omakase chefs.',
+      fg: { r: 255, g: 110, b: 195 },
+      baseValue: 160,
+      tier: 2,
+    },
+  },
+
+  // --- B4 Bio-Reactor Trenches Apex Abominations ---
+  plasma_nautilus: {
+    name: 'Plasma-Nautilus',
+    description: 'A levitating, spiral-shelled bio-cephalopod crackling with blue reactor arcs.',
+    glyph: 'N',
+    fg: { r: 105, g: 248, b: 255 },
+    kind: 'enemy',
+    hostile: true,
+    hp: 64,
+    maxHp: 64,
+    attack: 16,
+    defense: 6,
+    aggroRange: 10,
+    lootCryptos: 55,
+    meatDrop: {
+      name: 'Plasma-Nautilus Mantle',
+      description: 'Translucent B4 cephalopod fillet shimmering with chilled blue plasma.',
+      fg: { r: 115, g: 245, b: 255 },
+      baseValue: 140,
+      tier: 3,
+    },
+  },
+  cryo_seraph: {
+    name: 'Cryo-Seraph',
+    description: 'A translucent, six-winged neural jellyfish drifting silently above the frozen coolant trenches.',
+    glyph: 'S',
+    fg: { r: 215, g: 195, b: 255 },
+    kind: 'enemy',
+    hostile: true,
+    hp: 72,
+    maxHp: 72,
+    attack: 18,
+    defense: 6,
+    aggroRange: 10,
+    lootCryptos: 70,
+    meatDrop: {
+      name: 'Cryo-Seraph Wing Fillet',
+      description: 'Frost-kissed B4 delicacy that melts instantly on the palate.',
+      fg: { r: 220, g: 205, b: 255 },
+      baseValue: 185,
+      tier: 3,
+    },
+  },
+  null_hydra: {
+    name: 'Null-Core Hydra',
+    description: 'A luminous multi-headed horror grafted directly onto a ruptured corporate fusion conduit.',
+    glyph: 'H',
+    fg: { r: 255, g: 72, b: 110 },
+    kind: 'enemy',
+    hostile: true,
+    hp: 95,
+    maxHp: 95,
+    attack: 20,
+    defense: 7,
+    aggroRange: 11,
+    lootCryptos: 95,
+    meatDrop: {
+      name: 'Null-Core Hydra Heart',
+      description: 'Radiant B4 crimson organ pulsing with ultra-rich umami resonance.',
+      fg: { r: 255, g: 95, b: 135 },
+      baseValue: 240,
+      tier: 3,
+    },
+  },
+  abyssal_sovereign: {
+    name: 'Abyssal Sovereign',
+    description: 'An impossibly rare golden-veined apex organism pulsing like a living reactor core.',
+    glyph: 'Ω',
+    fg: { r: 255, g: 205, b: 85 },
+    kind: 'enemy',
+    hostile: true,
+    hp: 130,
+    maxHp: 130,
+    attack: 23,
+    defense: 8,
+    aggroRange: 12,
+    lootCryptos: 180,
+    meatDrop: {
+      name: 'Sovereign Prime Roe',
+      description: 'Priceless golden B4 caviar coveted by megacorp boardroom billionaires.',
+      fg: { r: 255, g: 220, b: 95 },
+      baseValue: 380,
+      tier: 3,
+    },
   },
 };
 

@@ -7,14 +7,15 @@ Guide for coding agents working in the **NeonDystopia** Cyberpunk ASCII Roguelik
 **NeonDystopia** is a browser-based, 7-level (Z-level) Cyberpunk ASCII Roguelike built with **TypeScript**, **Vite**, and an **HTML5 2D Canvas** renderer (no external game engine or UI framework).
 
 Core visual & gameplay pillars:
-- **7-Level Vertical Z-Stack (`z = 0..6`) with depth attenuation**:
-  - `z = 0` — `B3 — Abyssal Sump` (deep bioluminescent flooded caverns & bizarre bio-cybernetic horrors)
-  - `z = 1` — `B2 — Upper Sewers` (murky drainage canals, catwalks, 5 manhole ladders up to `GF`, 3 drain shafts down to `B3`)
-  - `z = 2` — `B1 — Undercity Metro` (subway concourse, yellow platform safety edge, 16-tile moving Maglev Express train, 2 `SUB` exits)
-  - `z = 3` — `GF — Street & Alleys` (`GROUND_Z`: roads, sidewalks, 5 cast-iron manholes `O`, hotel reception, shops, traffic)
-  - `z = 4` — `1F — Upper Walkways` (`PLAYER_START_Z`: Capsule Wing A, skybridges, Ripperdoc bay, Kowloon 1F)
-  - `z = 5` — `2F — Skybridge Level` (Capsule Wing B, Main Avenue skybridge)
-  - `z = 6` — `3F — Megacity Roofs` (rooftops, HVAC, neon signs)
+- **8-Level Vertical Z-Stack (`z = 0..7`) with depth attenuation**:
+  - `z = 0` — `B4 — Bio-Reactor Trenches` (`B4_Z`: deepest luminous plasma-coolant trenches, bio-vats, and ultra-rare apex abominations)
+  - `z = 1` — `B3 — Abyssal Sump` (`B3_Z`: deep bioluminescent flooded caverns, bizarre bio-cybernetic horrors, 2 shafts down to `B4`)
+  - `z = 2` — `B2 — Upper Sewers` (`B2_Z`: murky drainage canals, catwalks, 5 manhole ladders up to `GF`, 3 drain shafts down to `B3`)
+  - `z = 3` — `B1 — Undercity Metro` (`B1_Z`: subway concourse, yellow platform safety edge, 16-tile moving Maglev Express train, 2 `SUB` exits)
+  - `z = 4` — `GF — Street & Alleys` (`GROUND_Z`: roads, sidewalks, 5 cast-iron manholes `O`, hotel reception, shops, traffic)
+  - `z = 5` — `1F — Upper Walkways` (`PLAYER_START_Z`: Capsule Wing A, skybridges, Ripperdoc bay, Kowloon 1F)
+  - `z = 6` — `2F — Skybridge Level` (Capsule Wing B, Main Avenue skybridge)
+  - `z = 7` — `3F — Megacity Roofs` (rooftops, HVAC, neon signs)
   - Open-air tiles (`kind: 'empty'`) on upper floors look straight down to lower floors, progressively dimming deeper levels (`depthDelta = player.z - foundZ`) while preserving readability.
 - **Dynamic lighting & weather**: Viewport-bounded line-of-sight streetlamps, flickering neon signs, directional vehicle/train headlight cones, red taillight glow, alternating red/blue police cruiser sirens, and Z-level/indoor-aware neon rain streaks + splash ripples (`src/rain.ts`).
 - **Field of View & Fog of War**: 8-octant recursive shadowcasting (`src/fov.ts`) with per-Z-level explored memory, open-air lookdown visibility, transparent armored-glass windows, and `F` toggle.

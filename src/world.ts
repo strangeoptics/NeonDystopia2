@@ -1,35 +1,37 @@
 import { WorldData } from './types';
 import { buildSurfaceWorld, SURFACE_DISTRICTS } from './world/surface';
-import { GROUND_Z, PLAYER_START_Z, WORLD_HEIGHT, WORLD_LEVELS, WORLD_WIDTH } from './world/tiles';
-import { buildAbyssalSump, buildSubwayStation, buildUpperSewers } from './world/underground';
+import { B1_Z, B2_Z, B3_Z, B4_Z, GROUND_Z, PLAYER_START_Z, WORLD_HEIGHT, WORLD_LEVELS, WORLD_WIDTH } from './world/tiles';
+import { buildAbyssalSump, buildBioReactorTrenches, buildSubwayStation, buildUpperSewers } from './world/underground';
 
-export { GROUND_Z, PLAYER_START_Z, WORLD_HEIGHT, WORLD_LEVELS, WORLD_WIDTH };
+export { B1_Z, B2_Z, B3_Z, B4_Z, GROUND_Z, PLAYER_START_Z, WORLD_HEIGHT, WORLD_LEVELS, WORLD_WIDTH };
 
 /**
- * Orchestrates the 7-level vertical world stack:
- * z=0: B3 Abyssal Sump | z=1: B2 Upper Sewers | z=2: B1 Undercity Metro
- * z=3: GF Street & Alleys | z=4: 1F Upper Walkways | z=5: 2F Skybridges | z=6: 3F Roofs
+ * Orchestrates the 8-level vertical world stack:
+ * z=0: B4 Bio-Reactor Trenches | z=1: B3 Abyssal Sump | z=2: B2 Upper Sewers | z=3: B1 Undercity Metro
+ * z=4: GF Street & Alleys | z=5: 1F Upper Walkways | z=6: 2F Skybridges | z=7: 3F Roofs
  */
 export function createWorld(): WorldData {
   const surface = buildSurfaceWorld();
 
-  // Shift all surface/upper-floor coordinates up by +3 to make room for B3, B2, B1
+  // Shift all surface/upper-floor coordinates up by GROUND_Z (+4) to make room for B4, B3, B2, B1
   for (const l of surface.lights) l.z += GROUND_Z;
   for (const e of surface.entities) e.z += GROUND_Z;
   for (const v of surface.vehicles) v.z += GROUND_Z;
   for (const it of surface.items) it.z += GROUND_Z;
 
-  const b1Tiles = buildSubwayStation(2, surface.lights, surface.entities, surface.vehicles, surface.items);
-  const b2Tiles = buildUpperSewers(1, surface.lights, surface.entities, surface.items);
-  const b3Tiles = buildAbyssalSump(0, surface.lights, surface.entities, surface.items);
+  const b1Tiles = buildSubwayStation(B1_Z, surface.lights, surface.entities, surface.vehicles, surface.items);
+  const b2Tiles = buildUpperSewers(B2_Z, surface.lights, surface.entities, surface.items);
+  const b3Tiles = buildAbyssalSump(B3_Z, surface.lights, surface.entities, surface.items);
+  const b4Tiles = buildBioReactorTrenches(B4_Z, surface.lights, surface.entities, surface.items);
 
-  surface.tiles.unshift(b3Tiles, b2Tiles, b1Tiles);
+  surface.tiles.unshift(b4Tiles, b3Tiles, b2Tiles, b1Tiles);
 
   return {
     width: WORLD_WIDTH,
     height: WORLD_HEIGHT,
     levels: WORLD_LEVELS,
     levelNames: [
+      'B4 — Bio-Reactor Trenches',
       'B3 — Abyssal Sump',
       'B2 — Upper Sewers',
       'B1 — Undercity Metro',
