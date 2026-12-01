@@ -143,13 +143,27 @@ export class NeonDystopiaGame {
       return false;
     }
 
+    const code = e.code;
     let dx = 0;
     let dy = 0;
 
-    if (key === 'ArrowUp' || key === 'w' || key === 'W' || key === 'k') dy = -1;
-    else if (key === 'ArrowDown' || key === 's' || key === 'S' || key === 'j') dy = 1;
-    else if (key === 'ArrowLeft' || key === 'a' || key === 'A' || key === 'h') dx = -1;
-    else if (key === 'ArrowRight' || key === 'd' || key === 'D' || key === 'l') dx = 1;
+    // Numpad 8-directional movement (checked via e.code so top-row 1-9 remain inventory hotkeys)
+    if (code === 'Numpad8') dy = -1;
+    else if (code === 'Numpad2') dy = 1;
+    else if (code === 'Numpad4') dx = -1;
+    else if (code === 'Numpad6') dx = 1;
+    else if (code === 'Numpad7') { dx = -1; dy = -1; }
+    else if (code === 'Numpad9') { dx = 1; dy = -1; }
+    else if (code === 'Numpad1') { dx = -1; dy = 1; }
+    else if (code === 'Numpad3') { dx = 1; dy = 1; }
+    else if (code === 'Numpad5') {
+      this.addLog('You pause and listen to the hum of neon signs and distant traffic.');
+      this.runEnemyTurn();
+      return true;
+    } else if (key === 'ArrowUp' || key === 'w' || key === 'W') dy = -1;
+    else if (key === 'ArrowDown' || key === 's' || key === 'S') dy = 1;
+    else if (key === 'ArrowLeft' || key === 'a' || key === 'A') dx = -1;
+    else if (key === 'ArrowRight' || key === 'd' || key === 'D') dx = 1;
     else if (key === '<' || key === ',') {
       this.tryUseStairs('up');
       return true;
@@ -193,6 +207,15 @@ export class NeonDystopiaGame {
     }
 
     const tile = this.world.tiles[p.z][ny][nx];
+
+    // Prevent squeezing diagonally between two solid walls/obstacles
+    if (dx !== 0 && dy !== 0) {
+      const sideA = this.world.tiles[p.z][p.y][nx];
+      const sideB = this.world.tiles[p.z][ny][p.x];
+      if (!sideA.walkable && !sideB.walkable) {
+        return;
+      }
+    }
 
     if (tile.kind === 'empty') {
       this.addLog('A sheer drop to the street below. Better not step off.', 'info');
@@ -349,8 +372,8 @@ export class NeonDystopiaGame {
       const isSeen = this.fov.getVisibility(ent.z, ent.x, ent.y) === 2 || dist <= 2.2;
       if (!isSeen) continue;
 
-      // Adjacent: attack player!
-      if (Math.abs(p.x - ent.x) + Math.abs(p.y - ent.y) === 1) {
+      // Adjacent (including diagonally): attack player!
+      if (Math.max(Math.abs(p.x - ent.x), Math.abs(p.y - ent.y)) === 1) {
         const variance = Math.floor(Math.random() * 3) - 1;
         const dmg = Math.max(1, (ent.attack ?? 6) - this.stats.defense + variance);
         this.stats.hp = Math.max(0, this.stats.hp - dmg);
@@ -367,25 +390,27 @@ export class NeonDystopiaGame {
         continue;
       }
 
-      // Otherwise take 1 greedy step toward player
+      // Otherwise take 1 greedy step (8-directional, preventing diagonal wall-squeezing)
       const stepX = Math.sign(p.x - ent.x);
       const stepY = Math.sign(p.y - ent.y);
-      const candidates: Array<[number, number]> =
-        Math.abs(p.x - ent.x) >= Math.abs(p.y - ent.y)
-          ? [
-              [stepX, 0],
-              [0, stepY],
-            ]
-          : [
-              [0, stepY],
-              [stepX, 0],
-            ];
+      const candidates: Array<[number, number]> = [];
+      if (stepX !== 0 && stepY !== 0) candidates.push([stepX, stepY]);
+      if (Math.abs(p.x - ent.x) >= Math.abs(p.y - ent.y)) {
+        candidates.push([stepX, 0], [0, stepY]);
+      } else {
+        candidates.push([0, stepY], [stepX, 0]);
+      }
 
       for (const [cx, cy] of candidates) {
         if (cx === 0 && cy === 0) continue;
         const nx = ent.x + cx;
         const ny = ent.y + cy;
         if (nx < 0 || ny < 0 || nx >= this.world.width || ny >= this.world.height) continue;
+        if (cx !== 0 && cy !== 0) {
+          if (!this.world.tiles[ent.z][ent.y][nx].walkable && !this.world.tiles[ent.z][ny][ent.x].walkable) {
+            continue;
+          }
+        }
         const tile = this.world.tiles[ent.z][ny][nx];
         if (!tile.walkable) continue;
         if (this.isOccupiedByVehicle(nx, ny, ent.z)) continue;
@@ -737,7 +762,7 @@ export class NeonDystopiaGame {
       <div class="key-row"><span>District</span><span class="key-cap">${this.currentDistrict}</span></div>
       <div class="key-row"><span>Pos</span><span class="key-cap">${p.x}, ${p.y}</span></div>
       <div style="height:6px"></div>
-      <div class="key-row"><span>Move</span><span class="key-cap">WASD / Arrows</span></div>
+      <div class="key-row"><span>Move (8-dir)</span><span class="key-cap">WASD/Arrows/Num</span></div>
       <div class="key-row"><span>Stairs</span><span class="key-cap">&lt; / &gt; or E</span></div>
       <div class="key-row"><span>Pickup / Use</span><span class="key-cap">G / 1-9</span></div>
       <div class="key-row"><span>FOV</span><span class="key-cap">F (${this.fov.enabled ? 'ON' : 'OFF'})</span></div>
