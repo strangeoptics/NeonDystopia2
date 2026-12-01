@@ -128,6 +128,19 @@ function wallTile(glyph: string, indoor = true, name = 'Reinforced Wall'): Tile 
   );
 }
 
+function windowTile(glyph = '║'): Tile {
+  return makeTile(
+    'window',
+    glyph,
+    { r: 118, g: 192, b: 215 },
+    false,
+    false,
+    'Armored Glass Window',
+    'Rain-streaked reinforced glass overlooking the neon street.',
+    true
+  );
+}
+
 function floorTile(indoor = true, name = 'Sterile Floor', desc = 'Cold composite flooring with faint scuff marks.'): Tile {
   return makeTile('floor', '·', C_FLOOR, true, false, name, desc, indoor);
 }
@@ -382,7 +395,12 @@ function buildCapsuleFloor(
 
   setTile(tiles, z, hx1 + 2, hy1 + 3, terminalTile('Floor Terminal', 'Shows capsule occupancy and local newsfeeds.'));
 
-  // Skybridge doors: Z=1 connects west to West Annex, Z=2 connects east across Main Avenue!
+  // Skybridge doors & street-facing windows so the player can peek out onto the neon sprawl
+  setTile(tiles, z, hx2, 9, windowTile('║'));
+  setTile(tiles, z, hx2, 10, windowTile('║'));
+  setTile(tiles, z, hx2, 12, windowTile('║'));
+  setTile(tiles, z, 13, hy2, windowTile('═')); // South corridor window overlooking Cross-Street!
+
   if (z === 1) {
     setTile(tiles, z, hx1, 11, doorTile(false));
     setTile(tiles, z, hx2, 11, doorTile(false)); // Maintenance balcony door
@@ -443,9 +461,13 @@ function buildHotelGroundFloor(tiles: Tile[][][], lights: LightSource[]): void {
   setTile(tiles, 0, hx1 + 4, hy1 + 1, stairsUpTile());
   setTile(tiles, 0, hx1 + 5, hy1 + 1, stairsUpTile());
 
-  // Main street entrance (east) + rear alley exit (west)
+  // Main street entrance (east) + lobby windows + rear alley exit (west)
+  setTile(tiles, 0, hx2, 11, windowTile('║'));
+  setTile(tiles, 0, hx2, 12, windowTile('║'));
   setTile(tiles, 0, hx2, 13, doorTile(false));
   setTile(tiles, 0, hx2, 14, doorTile(false));
+  setTile(tiles, 0, hx2, 15, windowTile('║'));
+  setTile(tiles, 0, hx2, 16, windowTile('║'));
   setTile(tiles, 0, hx1, 24, doorTile(false));
 
   // L-shaped Reception Counter

@@ -1,3 +1,4 @@
+import { FovSystem, Visibility } from './fov';
 import { shadeColor, TileLight, ViewportBounds } from './lighting';
 import { Entity, RGB, Tile, Vehicle, WorldData } from './types';
 
@@ -6,6 +7,7 @@ export interface CellInspection {
   y: number;
   z: number;
   depthDelta: number;
+  visibility: Visibility;
   tile: Tile;
   entity?: Entity;
   vehicle?: Vehicle;
@@ -88,6 +90,7 @@ export class AsciiRenderer {
   public inspectCell(
     world: WorldData,
     lightMap: TileLight[][][],
+    fov: FovSystem,
     x: number,
     y: number,
     viewZ: number
@@ -105,23 +108,38 @@ export class AsciiRenderer {
     const light = lightMap[foundZ]?.[y]?.[x];
     if (!light) return null;
 
-    const entity = world.entities.find((e) => e.z === foundZ && e.x === x && e.y === y);
-    const vehicle = world.vehicles.find((v) => {
-      const vx = Math.round(v.x);
-      const vy = Math.round(v.y);
-      return v.z === foundZ && x >= vx && x < vx + v.width && y >= vy && y < vy + v.height;
-    });
+    const visibility = fov.getVisibility(foundZ, x, y);
+    const entity =
+      visibility === 2 ? world.entities.find((e) => e.z === foundZ && e.x === x && e.y === y) : undefined;
+    const vehicle =
+      visibility === 2
+        ? world.vehicles.find((v) => {
+            const vx = Math.round(v.x);
+            const vy = Math.round(v.y);
+            return v.z === foundZ && x >= vx && x < vx + v.width && y >= vy && y < vy + v.height;
+          })
+        : undefined;
 
     return {
       x,
       y,
       z: foundZ,
       depthDelta: viewZ - foundZ,
+      visibility,
       tile,
       entity,
       vehicle,
       lightLevel: light.level,
     };
+  }
+
+  private shadeExplored(base: RGB, depthDelta: number): string {
+    const lum = base.r * 0.299 + base.g * 0.587 + base.b * 0.114;
+    const depthFactor = depthDelta <= 0 ? 1.0 : Math.pow(0.62, depthDelta);
+    const r = Math.round(Math.min(255, lum * 0.24 * depthFactor));
+    const g = Math.round(Math.min(255, lum * 0.28 * depthFactor));
+    const b = Math.round(Math.min(255, lum * 0.36 * depthFactor));
+    return `rgb(${r}, ${g}, ${b})`;
   }
 
   private getVehicleCell(
@@ -285,6 +303,7 @@ export class AsciiRenderer {
   public render(
     world: WorldData,
     lightMap: TileLight[][][],
+    fov: FovSystem,
     viewZ: number,
     hoverTile: { x: number; y: number } | null,
     timeSec = 0
@@ -328,6 +347,22 @@ export class AsciiRenderer {
         const tile = world.tiles[foundZ][y][x];
         const light = lightMap[foundZ]?.[y]?.[x];
         if (!light) continue;
+
+        const vis = fov.getVisibility(foundZ, x, y);
+        if (vis === 0) {
+          continue; // Unexplored darkness
+        }
+
+        // Explored (Fog of War memory): dim desaturated terrain silhouette only, no dynamic entities/vehicles
+        if (vis === 1) {
+          if (tile.bg) {
+            ctx.fillStyle = this.shadeExplored(tile.bg, depthDelta);
+            ctx.fillRect(col * this.cellW, row * this.cellH, this.cellW, this.cellH);
+          }
+          ctx.fillStyle = this.shadeExplored(tile.fg, depthDelta);
+          ctx.fillText(tile.glyph, px, py);
+          continue;
+        }
 
         // Render tile background (e.g. dark tarmac asphalt) shaded by light & Z-depth
         if (tile.bg) {

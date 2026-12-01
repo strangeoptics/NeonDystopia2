@@ -31,6 +31,7 @@ Always run `npm run build` after code changes to verify strict TypeScript compil
 - `src/types.ts` — All core interfaces: `Tile`, `TileKind`, `RGB`, `LightSource` (including optional directional cone fields `dirX`, `dirY`, `coneCos`), `Entity`, `Vehicle`, `VehicleKind`, `DistrictZone`, `PlayerStats`, `WorldData`.
 - `src/world.ts` — Procedural/authored world builder (`WORLD_WIDTH = 108`, `WORLD_HEIGHT = 64`, `WORLD_LEVELS = 4`). Contains tile factories (`roadTileAt`, `sidewalkTile`, `wallTile`, `hatchTile`, `doorTile`, etc.), building generators, skybridge helpers, district zones, NPCs, and vehicles.
 - `src/lighting.ts` — Viewport-bounded lighting pass (`computeLighting`) with Bresenham line-of-sight shadow casting, directional headlight cones, taillight glow, cruiser sirens, and `shadeColor()` for Z-depth attenuation.
+- `src/fov.ts` — 8-octant recursive shadowcasting Field of View (`FovSystem`) with per-Z-level explored memory (Fog of War), open-air lookdown visibility, and `F` key toggle.
 - `src/renderer.ts` — `AsciiRenderer` with HiDPI (`devicePixelRatio`) scaling, player-centered camera scrolling (`updateCamera`), Z-stack tile resolution (`inspectCell`), box-drawing ASCII vehicle sprites (`getVehicleCell`), and hover highlight.
 - `src/game.ts` — `NeonDystopiaGame` controller: keyboard input (WASD / Arrows / Vi-keys `hjkl`, `<` `>` `E` for stairs), bump-to-open doors/hatches, NPC dialogue, real-time traffic & intersection yielding, ambient NPC AI, and DOM panel updates.
 

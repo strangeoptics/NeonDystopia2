@@ -5,6 +5,7 @@ export type TileKind =
   | 'floor'
   | 'carpet'
   | 'wall'
+  | 'window'
   | 'door_closed'
   | 'door_open'
   | 'hatch_closed'

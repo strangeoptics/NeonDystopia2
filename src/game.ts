@@ -1,3 +1,4 @@
+import { FovSystem } from './fov';
 import { computeLighting, TileLight } from './lighting';
 import { AsciiRenderer, CellInspection } from './renderer';
 import { Entity, LogMessage, PlayerStats, Vehicle, WorldData } from './types';
@@ -6,6 +7,7 @@ import { createWorld } from './world';
 export class NeonDystopiaGame {
   private world: WorldData;
   private renderer: AsciiRenderer;
+  private fov: FovSystem;
   private lightMap: TileLight[][][];
   private stats: PlayerStats;
   private logs: LogMessage[] = [];
@@ -32,6 +34,7 @@ export class NeonDystopiaGame {
     this.mouseviewEl = document.getElementById('mouseview-content') as HTMLElement;
 
     this.renderer = new AsciiRenderer(canvas);
+    this.fov = new FovSystem(this.world);
     this.stats = {
       hp: 100,
       maxHp: 100,
@@ -41,6 +44,7 @@ export class NeonDystopiaGame {
     };
 
     this.handleResize();
+    this.fov.compute(this.world, this.player.x, this.player.y, this.player.z);
     const bounds = this.renderer.updateCamera(this.player.x, this.player.y, this.world);
     this.lightMap = computeLighting(this.world, 0, bounds);
     this.currentDistrict = this.getDistrictAt(this.player.x, this.player.y);
@@ -86,7 +90,14 @@ export class NeonDystopiaGame {
       const tilePos = this.renderer.screenToTile(e.clientX, e.clientY, this.world);
       this.hoverTile = tilePos;
       if (tilePos) {
-        const info = this.renderer.inspectCell(this.world, this.lightMap, tilePos.x, tilePos.y, this.player.z);
+        const info = this.renderer.inspectCell(
+          this.world,
+          this.lightMap,
+          this.fov,
+          tilePos.x,
+          tilePos.y,
+          this.player.z
+        );
         this.renderMouseview(info);
       } else {
         this.renderMouseview(null);
@@ -121,6 +132,11 @@ export class NeonDystopiaGame {
     } else if (key === 'e' || key === 'E' || key === 'Enter') {
       this.tryUseStairs('auto');
       return true;
+    } else if (key === 'f' || key === 'F') {
+      this.fov.enabled = !this.fov.enabled;
+      this.addLog(`Field of View ${this.fov.enabled ? 'ENABLED' : 'DISABLED (Full Map)'}.`, 'info');
+      this.renderLevelPanel();
+      return true;
     } else if (key === ' ' || key === '5') {
       this.addLog('You pause and listen to the hum of neon signs and distant traffic.');
       return true;
@@ -154,6 +170,7 @@ export class NeonDystopiaGame {
       tile.walkable = true;
       tile.blocksLight = false;
       tile.name = 'Capsule Hatch (Open)';
+      this.fov.compute(this.world, p.x, p.y, p.z);
       this.addLog('You slide open the capsule hatch.');
       return;
     }
@@ -164,6 +181,7 @@ export class NeonDystopiaGame {
       tile.walkable = true;
       tile.blocksLight = false;
       tile.name = 'Automatic Door (Open)';
+      this.fov.compute(this.world, p.x, p.y, p.z);
       this.addLog('The security door slides open with a pneumatic hiss.');
       return;
     }
@@ -211,6 +229,7 @@ export class NeonDystopiaGame {
 
     p.x = nx;
     p.y = ny;
+    this.fov.compute(this.world, p.x, p.y, p.z);
 
     const newDistrict = this.getDistrictAt(p.x, p.y);
     if (newDistrict !== this.currentDistrict) {
@@ -276,6 +295,7 @@ export class NeonDystopiaGame {
     p.x = destX;
     p.y = destY;
     p.z = targetZ;
+    this.fov.compute(this.world, p.x, p.y, p.z);
 
     this.addLog(`You move to ${this.world.levelNames[targetZ]}.`, 'highlight');
     this.renderLevelPanel();
@@ -410,12 +430,13 @@ export class NeonDystopiaGame {
     this.updateSimulation(dt);
     const bounds = this.renderer.updateCamera(this.player.x, this.player.y, this.world);
     this.lightMap = computeLighting(this.world, this.elapsedSec, bounds);
-    this.renderer.render(this.world, this.lightMap, this.player.z, this.hoverTile, this.elapsedSec);
+    this.renderer.render(this.world, this.lightMap, this.fov, this.player.z, this.hoverTile, this.elapsedSec);
 
     if (this.hoverTile) {
       const info = this.renderer.inspectCell(
         this.world,
         this.lightMap,
+        this.fov,
         this.hoverTile.x,
         this.hoverTile.y,
         this.player.z
@@ -455,6 +476,7 @@ export class NeonDystopiaGame {
       <div class="key-row"><span>Move</span><span class="key-cap">WASD / Arrows</span></div>
       <div class="key-row"><span>Stairs</span><span class="key-cap">&lt; / &gt; or E</span></div>
       <div class="key-row"><span>Open / Talk</span><span class="key-cap">Bump into</span></div>
+      <div class="key-row"><span>FOV</span><span class="key-cap">F (${this.fov.enabled ? 'ON' : 'OFF'})</span></div>
     `;
   }
 
@@ -479,10 +501,29 @@ export class NeonDystopiaGame {
       return;
     }
 
+    if (info.visibility === 0) {
+      this.mouseviewEl.innerHTML = `
+        <div class="mv-title">Unexplored</div>
+        <div class="mv-meta">Out of Sight · (${info.x}, ${info.y})</div>
+        <div class="mv-desc">Obscured by darkness or solid walls.</div>
+      `;
+      return;
+    }
+
     const levelTag =
       info.depthDelta === 0
         ? `Current Floor (Z=${info.z})`
         : `${info.depthDelta} Floor${info.depthDelta > 1 ? 's' : ''} Below (Z=${info.z})`;
+
+    if (info.visibility === 1) {
+      this.mouseviewEl.innerHTML = `
+        <div class="mv-title">${info.tile.name}</div>
+        <div class="mv-meta">${levelTag} · Last Seen (Memory) · (${info.x}, ${info.y})</div>
+        <div class="mv-desc">${info.tile.description}</div>
+      `;
+      return;
+    }
+
     const lightPct = Math.min(100, Math.round(info.lightLevel * 85));
 
     let title = info.tile.name;
