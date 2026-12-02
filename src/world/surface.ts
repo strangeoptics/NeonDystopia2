@@ -20,6 +20,7 @@ import {
   hatchTile,
   hvacTile,
   landingTile,
+  makeTile,
   manholeTile,
   placeNeonHorizontal,
   placeNeonVertical,
@@ -106,10 +107,40 @@ function buildCapsuleFloor(
     const rowY = capStartY + i * 2;
     const divY = rowY + 1;
 
-    setTile(tiles, z, hx1 + 1, rowY, bedTile());
-    setTile(tiles, z, hx1 + 2, rowY, bedTile());
+    const isPlayerPod = z === 1 && i === 4;
+    if (isPlayerPod) {
+      setTile(
+        tiles,
+        z,
+        hx1 + 1,
+        rowY,
+        makeTile(
+          'stash',
+          '▣',
+          C_NEON_CYAN,
+          false,
+          false,
+          'Pod 1F-05 Weapon Stash',
+          'Keycard-locked titanium locker for storing weapons. Bump to open.',
+          true
+        )
+      );
+      setTile(
+        tiles,
+        z,
+        hx1 + 2,
+        rowY,
+        bedTile(
+          'Pod 1F-05 Sleeping Pad',
+          'Your personal capsule bed. Stand here and press E (with Capsule Keycard) to sleep, heal to full HP, and respawn the undercity.'
+        )
+      );
+    } else {
+      setTile(tiles, z, hx1 + 1, rowY, bedTile());
+      setTile(tiles, z, hx1 + 2, rowY, bedTile());
+    }
     setTile(tiles, z, hx1 + 3, rowY, floorTile(true, 'Capsule Interior', 'Barely enough room to sit upright.'));
-    setTile(tiles, z, hx1 + 4, rowY, hatchTile(z === 1 && i === 4));
+    setTile(tiles, z, hx1 + 4, rowY, hatchTile(isPlayerPod));
 
     setTile(tiles, z, hx2 - 4, rowY, hatchTile(false));
     setTile(tiles, z, hx2 - 3, rowY, floorTile(true, 'Capsule Interior', 'Barely enough room to sit upright.'));

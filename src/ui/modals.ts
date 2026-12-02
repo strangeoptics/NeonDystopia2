@@ -1,8 +1,9 @@
 import { BESTIARY_CATALOG, BestiarySystem } from '../systems/bestiarySystem';
+import { MAX_STASH_SLOTS } from '../systems/homebaseSystem';
 import { CUT_QUALITY_META } from '../systems/sashimiSystem';
 import { PLAYER_ARCHETYPES, TELEPORT_PRESETS } from '../systems/saveSystem';
 import { getOfferDisplayName, RIPPERDOC_OFFERS } from '../systems/shopSystem';
-import { PlayerArchetypeId, SaveSlotData } from '../types';
+import { Item, PlayerArchetypeId, SaveSlotData } from '../types';
 import { escapeHtml } from './escapeHtml';
 
 export interface DevCheatSpec {
@@ -20,6 +21,11 @@ export interface ModalsCallbacks {
   onTeleport: (x: number, y: number, z: number, label?: string) => void;
   onCopySpawnUrl: () => void;
   onRequestBestiary: () => void;
+  onPodSleep: () => void;
+  onDepositWeapon: (invIdx: number) => void;
+  onWithdrawWeapon: (stashIdx: number) => void;
+  getInventory: () => Item[];
+  getPodStash: () => Item[];
   isBestiaryUnlocked: () => boolean;
   getBestiarySystem: () => BestiarySystem;
   getPlayerPos: () => { x: number; y: number; z: number };
@@ -34,6 +40,7 @@ export class GameModals {
   public savesOpen = false;
   public devOpen = false;
   public bestiaryOpen = false;
+  public stashOpen = false;
 
   private shopModal: HTMLElement;
   private shopList: HTMLElement;
@@ -43,6 +50,10 @@ export class GameModals {
   private bestiaryModal: HTMLElement;
   private bestiarySummary: HTMLElement;
   private bestiaryList: HTMLElement;
+  private stashModal: HTMLElement;
+  private stashStoredHead: HTMLElement;
+  private stashStoredList: HTMLElement;
+  private stashCarriedList: HTMLElement;
   private bestiaryBtn: HTMLElement | null;
   private restartBtn: HTMLElement | null;
   private restartConfirmTimer: number | null = null;
@@ -62,6 +73,10 @@ export class GameModals {
     this.bestiaryModal = document.getElementById('bestiary-modal') as HTMLElement;
     this.bestiarySummary = document.getElementById('bestiary-summary') as HTMLElement;
     this.bestiaryList = document.getElementById('bestiary-list') as HTMLElement;
+    this.stashModal = document.getElementById('stash-modal') as HTMLElement;
+    this.stashStoredHead = document.getElementById('stash-stored-head') as HTMLElement;
+    this.stashStoredList = document.getElementById('stash-stored-list') as HTMLElement;
+    this.stashCarriedList = document.getElementById('stash-carried-list') as HTMLElement;
     this.bestiaryBtn = document.getElementById('open-bestiary-btn');
     this.restartBtn = document.getElementById('restart-run-btn');
     this.devXInput = document.getElementById('dev-x') as HTMLInputElement;
@@ -75,6 +90,8 @@ export class GameModals {
     this.restartBtn?.addEventListener('click', () => this.handleRestartClick());
     document.getElementById('dev-close-btn')?.addEventListener('click', () => this.closeDev());
     document.getElementById('bestiary-close-btn')?.addEventListener('click', () => this.closeBestiary());
+    document.getElementById('stash-close-btn')?.addEventListener('click', () => this.closeStash());
+    document.getElementById('pod-sleep-btn')?.addEventListener('click', () => this.cb.onPodSleep());
     this.bestiaryBtn?.addEventListener('click', () => this.cb.onRequestBestiary());
 
     const tabs = document.querySelectorAll<HTMLButtonElement>('.bestiary-tab');
@@ -92,7 +109,7 @@ export class GameModals {
   }
 
   public get isAnyOpen(): boolean {
-    return this.shopOpen || this.savesOpen || this.devOpen || this.bestiaryOpen;
+    return this.shopOpen || this.savesOpen || this.devOpen || this.bestiaryOpen || this.stashOpen;
   }
 
   public syncBestiaryButton(): void {
@@ -134,10 +151,75 @@ export class GameModals {
     });
   }
 
+  public openStash(): void {
+    this.closeShop();
+    this.closeSaves();
+    this.closeDev();
+    this.closeBestiary();
+    this.stashOpen = true;
+    this.renderStash();
+    this.stashModal.classList.remove('hidden');
+  }
+
+  public closeStash(): void {
+    this.stashOpen = false;
+    this.stashModal.classList.add('hidden');
+  }
+
+  public renderStash(): void {
+    const stash = this.cb.getPodStash();
+    const inv = this.cb.getInventory();
+    this.stashStoredHead.textContent = `Stored Weapons (${stash.length}/${MAX_STASH_SLOTS})`;
+
+    this.stashStoredList.innerHTML = '';
+    if (stash.length === 0) {
+      this.stashStoredList.innerHTML = `<div class="inv-empty">Locker empty — click a carried weapon below to store it.</div>`;
+    } else {
+      stash.forEach((weapon, idx) => {
+        const row = document.createElement('div');
+        row.className = 'shop-row';
+        const atk = weapon.attackBonus ? `+${weapon.attackBonus} ATK` : '';
+        const cut = weapon.cutStyle ? ` · ${weapon.cutStyle}` : '';
+        row.innerHTML = `
+          <span class="shop-row-name">${escapeHtml(weapon.name)}</span>
+          <span class="shop-row-tag">${escapeHtml(atk + cut)}</span>
+          <span class="shop-row-price">TAKE</span>
+        `;
+        row.addEventListener('click', () => this.cb.onWithdrawWeapon(idx));
+        this.stashStoredList.appendChild(row);
+      });
+    }
+
+    this.stashCarriedList.innerHTML = '';
+    const carriedWeapons: Array<{ item: Item; invIdx: number }> = [];
+    inv.forEach((item, invIdx) => {
+      if (item.category === 'weapon') carriedWeapons.push({ item, invIdx });
+    });
+
+    if (carriedWeapons.length === 0) {
+      this.stashCarriedList.innerHTML = `<div class="inv-empty">No weapons in your inventory.</div>`;
+    } else {
+      for (const { item, invIdx } of carriedWeapons) {
+        const row = document.createElement('div');
+        row.className = 'shop-row';
+        const atk = item.attackBonus ? `+${item.attackBonus} ATK` : '';
+        const eq = item.equipped ? ' [E]' : '';
+        row.innerHTML = `
+          <span class="shop-row-name">${escapeHtml(item.name)}${eq}</span>
+          <span class="shop-row-tag">${escapeHtml(atk)}</span>
+          <span class="shop-row-price">STORE</span>
+        `;
+        row.addEventListener('click', () => this.cb.onDepositWeapon(invIdx));
+        this.stashCarriedList.appendChild(row);
+      }
+    }
+  }
+
   public openBestiary(): void {
     this.closeShop();
     this.closeSaves();
     this.closeDev();
+    this.closeStash();
     this.bestiaryOpen = true;
     this.renderBestiary();
     this.bestiaryModal.classList.remove('hidden');

@@ -28,6 +28,7 @@ export interface InputCallbacks {
   isSavesOpen: () => boolean;
   isShopOpen: () => boolean;
   isBestiaryOpen: () => boolean;
+  isStashOpen: () => boolean;
 }
 
 export class InputController {
@@ -68,7 +69,14 @@ export class InputController {
     canvas.addEventListener(
       'wheel',
       (e) => {
-        if (this.cb.isShopOpen() || this.cb.isSavesOpen() || this.cb.isDevOpen() || this.cb.isBestiaryOpen()) return;
+        if (
+          this.cb.isShopOpen() ||
+          this.cb.isSavesOpen() ||
+          this.cb.isDevOpen() ||
+          this.cb.isBestiaryOpen() ||
+          this.cb.isStashOpen()
+        )
+          return;
         e.preventDefault();
         this.cb.onWheelZPeek(e.deltaY < 0 ? 1 : -1);
       },
@@ -114,6 +122,14 @@ export class InputController {
         return true;
       }
       return false;
+    }
+
+    if (this.cb.isStashOpen()) {
+      if (key === 'Escape') {
+        this.cb.onCloseModals();
+        return true;
+      }
+      return true;
     }
 
     if (this.cb.isBestiaryOpen()) {

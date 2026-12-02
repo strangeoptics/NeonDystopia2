@@ -19,6 +19,7 @@ export type TileKind =
   | 'landing'
   | 'streetlamp'
   | 'terminal'
+  | 'stash'
   | 'railing'
   | 'neon_sign'
   | 'hvac';
@@ -219,6 +220,8 @@ export interface SaveSlotData {
   bestiaryProgress?: Record<string, BestiaryProgressRecord>;
   /** Seed used for procedural underground sewer generation */
   worldSeed?: number;
+  /** Weapons stored in Capsule Pod 1F-05 Weapon Stash */
+  podStash?: Item[];
 }
 
 export interface PlayerStats {

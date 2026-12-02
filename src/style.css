@@ -692,3 +692,28 @@ body {
 .shop-row.owned {
   opacity: 0.6;
 }
+
+#stash-modal {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(460px, 90%);
+  max-height: 80%;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px;
+  background: rgba(34, 37, 37, 0.97);
+  border: 2px solid var(--accent-cyan);
+  box-shadow: 0 0 28px rgba(0, 0, 0, 0.85);
+  z-index: 31;
+}
+
+.stash-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 160px;
+  overflow-y: auto;
+  margin-bottom: 6px;
+}

@@ -100,6 +100,7 @@ export interface SaveSnapshotInput {
   bestiaryUnlocked?: boolean;
   bestiaryProgress?: Record<string, BestiaryProgressRecord>;
   worldSeed?: number;
+  podStash?: Item[];
 }
 
 export class SaveSystem {
@@ -210,6 +211,7 @@ export class SaveSystem {
       bestiaryUnlocked: input.bestiaryUnlocked ?? false,
       bestiaryProgress: input.bestiaryProgress ?? {},
       worldSeed: input.worldSeed ?? input.world.seed,
+      podStash: (input.podStash ?? []).map(cloneItem),
     };
   }
 }

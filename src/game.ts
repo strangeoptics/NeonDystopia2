@@ -8,6 +8,13 @@ import { BestiarySystem } from './systems/bestiarySystem';
 import { ContractSystem } from './systems/contractSystem';
 import { createDevCheats } from './systems/devCheats';
 import {
+  depositWeaponToStash,
+  hasCapsuleKeycard,
+  isAtPlayerPodBed,
+  sleepInPlayerPod,
+  withdrawWeaponFromStash,
+} from './systems/homebaseSystem';
+import {
   cloneItem,
   dropInventorySlot,
   getEquippedWeapon,
@@ -51,6 +58,7 @@ export class NeonDystopiaGame {
 
   private stats: PlayerStats;
   private inventory: Item[] = [];
+  private podStash: Item[] = [];
   private logs: LogMessage[] = [];
   private hoverTile: { x: number; y: number } | null = null;
   private mouseviewTimer = 0;
@@ -102,6 +110,11 @@ export class NeonDystopiaGame {
       onTeleport: (x, y, z, label) => this.teleportTo(x, y, z, label),
       onCopySpawnUrl: () => this.copySpawnUrl(),
       onRequestBestiary: () => this.handleToggleBestiary(),
+      onPodSleep: () => this.handlePodSleep(),
+      onDepositWeapon: (idx) => this.handleDepositWeapon(idx),
+      onWithdrawWeapon: (idx) => this.handleWithdrawWeapon(idx),
+      getInventory: () => this.inventory,
+      getPodStash: () => this.podStash,
       isBestiaryUnlocked: () => this.bestiary.unlocked,
       getBestiarySystem: () => this.bestiary,
       getPlayerPos: () => ({ x: this.player.x, y: this.player.y, z: this.player.z }),
@@ -154,6 +167,7 @@ export class NeonDystopiaGame {
         this.modals.closeSaves();
         this.modals.closeDev();
         this.modals.closeBestiary();
+        this.modals.closeStash();
       },
       onCloseShop: () => this.modals.closeShop(),
       onPurchaseOffer: (idx) => this.purchaseOffer(idx),
@@ -208,6 +222,7 @@ export class NeonDystopiaGame {
       isSavesOpen: () => this.modals.savesOpen,
       isShopOpen: () => this.modals.shopOpen,
       isBestiaryOpen: () => this.modals.bestiaryOpen,
+      isStashOpen: () => this.modals.stashOpen,
     });
 
     this.renderStats();
@@ -393,6 +408,19 @@ export class NeonDystopiaGame {
       return;
     }
 
+    if (tile.kind === 'stash') {
+      if (!hasCapsuleKeycard(this.inventory)) {
+        this.addLog(
+          'Access denied — you need your Capsule Keycard (1F-05) to unlock the Weapon Stash.',
+          'danger'
+        );
+        return;
+      }
+      this.audio.playUiToggle();
+      this.modals.openStash();
+      return;
+    }
+
     const blocker = this.world.entities.find((ent) => ent !== p && ent.z === p.z && ent.x === nx && ent.y === ny);
     if (blocker) {
       if (blocker.hostile) {
@@ -464,7 +492,14 @@ export class NeonDystopiaGame {
     } else if (tile.kind === 'manhole') {
       this.addLog('An iron sewer manhole (Kanaldeckel). Press > or E to climb down into the sewers.', 'info');
     } else if (tile.kind === 'bed') {
-      this.addLog('A cramped sleeping pad. Smells faintly of ozone and disinfectant.');
+      if (isAtPlayerPodBed(p.x, p.y, p.z)) {
+        this.addLog(
+          'Pod 1F-05 sleeping pad. Press E (with Capsule Keycard) to sleep (Full HP + World Respawn).',
+          'info'
+        );
+      } else {
+        this.addLog('A cramped sleeping pad. Smells faintly of ozone and disinfectant.');
+      }
     }
 
     this.runEnemyTurn();
@@ -526,6 +561,11 @@ export class NeonDystopiaGame {
     const p = this.player;
     const tile = this.world.tiles[p.z][p.y][p.x];
 
+    if (dir === 'auto' && isAtPlayerPodBed(p.x, p.y, p.z)) {
+      this.handlePodSleep();
+      return;
+    }
+
     let targetZ = p.z;
     if ((dir === 'up' || dir === 'auto') && tile.kind === 'stairs_up') {
       targetZ = tile.targetZ !== undefined ? tile.targetZ : Math.min(this.world.levels - 1, p.z + 1);
@@ -580,6 +620,40 @@ export class NeonDystopiaGame {
     this.renderLevelPanel();
     this.persistCurrentSave(false);
     this.runEnemyTurn();
+  }
+
+  private handlePodSleep(): void {
+    const ok = sleepInPlayerPod(this.world, this.inventory, this.stats, (t, tone) => this.addLog(t, tone));
+    if (!ok) return;
+    this.defeatedEnemyIds = [];
+    this.isDead = false;
+    this.audio.playUseItem(true);
+    this.modals.closeStash();
+    this.renderStats();
+    this.persistCurrentSave(false);
+  }
+
+  private handleDepositWeapon(invIdx: number): void {
+    const ok = depositWeaponToStash(invIdx, this.inventory, this.podStash, this.stats, (t, tone) =>
+      this.addLog(t, tone)
+    );
+    if (ok) {
+      this.audio.playUseItem(false);
+      this.renderStats();
+      this.renderInventory();
+      this.modals.renderStash();
+      this.persistCurrentSave(false);
+    }
+  }
+
+  private handleWithdrawWeapon(stashIdx: number): void {
+    const ok = withdrawWeaponFromStash(stashIdx, this.inventory, this.podStash, (t, tone) => this.addLog(t, tone));
+    if (ok) {
+      this.audio.playPickup(false);
+      this.renderInventory();
+      this.modals.renderStash();
+      this.persistCurrentSave(false);
+    }
   }
 
   private handleToggleBestiary(): void {
@@ -638,6 +712,7 @@ export class NeonDystopiaGame {
       bestiaryUnlocked: bestiaryState.unlocked,
       bestiaryProgress: bestiaryState.progress,
       worldSeed: this.world.seed,
+      podStash: this.podStash,
     });
     this.saves.saveGame(snap);
     if (announce) {
@@ -669,6 +744,7 @@ export class NeonDystopiaGame {
     this.openedTiles = new Set(slot.openedTiles ?? []);
     this.stats = { ...slot.stats };
     this.inventory = slot.inventory.map(cloneItem);
+    this.podStash = (slot.podStash ?? []).map(cloneItem);
     this.contracts.active = { ...slot.activeContract };
     this.fov.enabled = slot.fovEnabled ?? true;
     this.rain.enabled = slot.rainEnabled ?? true;
@@ -706,6 +782,7 @@ export class NeonDystopiaGame {
     this.openedTiles.clear();
     this.stats = loadout.stats;
     this.inventory = loadout.inventory;
+    this.podStash = [];
     this.contracts = new ContractSystem(0);
     this.bestiary.reset();
     this.isDead = false;
@@ -743,6 +820,7 @@ export class NeonDystopiaGame {
     this.openedTiles.clear();
     this.stats = loadout.stats;
     this.inventory = loadout.inventory;
+    this.podStash = [];
     this.contracts = new ContractSystem(0);
     this.bestiary.reset();
     this.modals.syncBestiaryButton();
