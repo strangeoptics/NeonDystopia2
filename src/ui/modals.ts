@@ -136,7 +136,7 @@ export class GameModals {
   public syncBestiaryButton(): void {
     if (!this.bestiaryBtn) return;
     const unlocked = this.cb.isBestiaryUnlocked();
-    this.bestiaryBtn.textContent = unlocked ? 'CODEX' : 'CODEX🔒';
+    this.bestiaryBtn.textContent = unlocked ? '[B:CODEX]' : '[B:CODEX*]';
     this.bestiaryBtn.classList.toggle('locked', !unlocked);
     this.bestiaryBtn.title = unlocked
       ? "Open Hunter's Bestiary / Bio-Codex (B)"
@@ -205,7 +205,7 @@ export class GameModals {
       if (currentSpec) {
         const remBtn = document.createElement('button');
         remBtn.className = 'inv-drop';
-        remBtn.textContent = `Remove (+${Math.floor(currentSpec.price * 0.5)}₵)`;
+        remBtn.textContent = `[REMOVE +${Math.floor(currentSpec.price * 0.5)}₵]`;
         remBtn.addEventListener('click', () => this.cb.onRemoveCyberware(slot));
         header.appendChild(remBtn);
       }
@@ -273,21 +273,21 @@ export class GameModals {
   public renderStash(): void {
     const stash = this.cb.getPodStash();
     const inv = this.cb.getInventory();
-    this.stashStoredHead.textContent = `Stored Weapons (${stash.length}/${MAX_STASH_SLOTS})`;
+    this.stashStoredHead.textContent = `── STORED WEAPONS (${stash.length}/${MAX_STASH_SLOTS}) ──`;
 
     this.stashStoredList.innerHTML = '';
     if (stash.length === 0) {
-      this.stashStoredList.innerHTML = `<div class="inv-empty">Locker empty — click a carried weapon below to store it.</div>`;
+      this.stashStoredList.innerHTML = `<div class="inv-empty">-- locker empty (click carried weapon below to store) --</div>`;
     } else {
       stash.forEach((weapon, idx) => {
         const row = document.createElement('div');
         row.className = 'shop-row';
         const atk = weapon.attackBonus ? `+${weapon.attackBonus} ATK` : '';
-        const cut = weapon.cutStyle ? ` · ${weapon.cutStyle}` : '';
+        const cut = weapon.cutStyle ? ` | ${weapon.cutStyle}` : '';
         row.innerHTML = `
           <span class="shop-row-name">${escapeHtml(weapon.name)}</span>
           <span class="shop-row-tag">${escapeHtml(atk + cut)}</span>
-          <span class="shop-row-price">TAKE</span>
+          <span class="shop-row-price">[TAKE]</span>
         `;
         row.addEventListener('click', () => this.cb.onWithdrawWeapon(idx));
         this.stashStoredList.appendChild(row);
@@ -301,7 +301,7 @@ export class GameModals {
     });
 
     if (carriedWeapons.length === 0) {
-      this.stashCarriedList.innerHTML = `<div class="inv-empty">No weapons in your inventory.</div>`;
+      this.stashCarriedList.innerHTML = `<div class="inv-empty">-- no weapons in inventory --</div>`;
     } else {
       for (const { item, invIdx } of carriedWeapons) {
         const row = document.createElement('div');
@@ -311,7 +311,7 @@ export class GameModals {
         row.innerHTML = `
           <span class="shop-row-name">${escapeHtml(item.name)}${eq}</span>
           <span class="shop-row-tag">${escapeHtml(atk)}</span>
-          <span class="shop-row-price">STORE</span>
+          <span class="shop-row-price">[STORE]</span>
         `;
         row.addEventListener('click', () => this.cb.onDepositWeapon(invIdx));
         this.stashCarriedList.appendChild(row);
@@ -411,7 +411,7 @@ export class GameModals {
       this.restartConfirmTimer = null;
     }
     if (this.restartBtn) {
-      this.restartBtn.textContent = 'Restart Run';
+      this.restartBtn.textContent = '[RESTART RUN]';
       this.restartBtn.classList.remove('confirming');
     }
   }
@@ -423,7 +423,7 @@ export class GameModals {
       this.cb.onRestartRun();
       return;
     }
-    this.restartBtn.textContent = 'Confirm Restart?';
+    this.restartBtn.textContent = '[CONFIRM RESTART?]';
     this.restartBtn.classList.add('confirming');
     this.restartConfirmTimer = window.setTimeout(() => {
       this.resetRestartConfirm();
@@ -458,7 +458,7 @@ export class GameModals {
 
       const loadBtn = document.createElement('button');
       loadBtn.className = 'dev-btn dev-btn-accent';
-      loadBtn.textContent = 'Load';
+      loadBtn.textContent = '[LOAD]';
       loadBtn.addEventListener('click', () => {
         this.cb.onLoadSave(slot);
         this.closeSaves();
@@ -466,7 +466,7 @@ export class GameModals {
 
       const delBtn = document.createElement('button');
       delBtn.className = 'inv-drop';
-      delBtn.textContent = 'Del';
+      delBtn.textContent = '[DEL]';
       delBtn.addEventListener('click', () => {
         this.cb.onDeleteSave(slot.id);
         this.renderSavesList();
@@ -538,7 +538,7 @@ export class GameModals {
       for (const preset of Object.values(TELEPORT_PRESETS)) {
         const btn = document.createElement('button');
         btn.className = 'dev-btn';
-        btn.textContent = preset.label;
+        btn.textContent = `[${preset.label}]`;
         btn.addEventListener('click', () => this.cb.onTeleport(preset.x, preset.y, preset.z, preset.label));
         tpContainer.appendChild(btn);
       }
@@ -558,7 +558,7 @@ export class GameModals {
       for (const ch of this.cb.getDevCheats()) {
         const btn = document.createElement('button');
         btn.className = 'dev-btn';
-        btn.textContent = ch.label;
+        btn.textContent = `[${ch.label}]`;
         btn.addEventListener('click', ch.run);
         cheatsContainer.appendChild(btn);
       }

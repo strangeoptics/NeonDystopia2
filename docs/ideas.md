@@ -1,0 +1,55 @@
+# NeonDystopia — Offene Feature-Ideen (Backlog)
+
+Sammlung aller bisher ausgearbeiteten, noch nicht umgesetzten Ideen für zukünftige Phasen.
+
+---
+
+## 1. Kampftiefe: Statuseffekte, Gefahrenzonen & Werkzeuge
+- **Statuseffekte**:
+  - *Gift / Säure* (durch `B2`-Schleime), *Schock / Stun* (durch `B3`-Volt-Leeches) und *Strahlung / Verbrennung* (in `B4`-Reaktorgräben).
+  - Passende Gegenmittel — z. B. das bestehende `Antitox Stim` zum Entfernen von Gift/Säure.
+- **Taktische Werkzeuge & Fernkampf**:
+  - *EMP-Granaten* (betäuben Cyber-Gegner und Drohnen), *Blendgranaten* und *Cryo-Kapseln* (frieren Gegner ein und verlangsamen Fleisch-Verfall).
+  - *Ranged Weapons* (z. B. Taser-Pistole oder Harpunen-Netz mit knapper Munition — Projektile verursachen standardmäßig `Mangled Cut` als Trade-off).
+- **Umgebungsgefahren**:
+  - Säurepfützen, unter Strom stehendes Kanalwasser und leckende Dampfrohre in `B2–B4`.
+
+---
+
+## 2. Lebendige Unterwelt, Bosse, Rivalen & City-Events
+- **Seltene „Shiny“ / Albino-Varianten**:
+  - Bei Über-Nacht-Respawns (Schlafen in Pod `1F-05`) geringe Chance auf mutierte Albino-/Apex-Varianten mit **+100 % Verkaufswert**.
+- **Rivalen & Welt-Bosse**:
+  - Rivalisierende Untergrund-Jäger oder Konzern-Söldner, die frische Beute jagen oder dem Spieler abnehmen wollen.
+  - Ein spezieller Endgame-Boss in `B4` (z. B. *Bio-Leviathan*).
+- **Dynamische City-Events**:
+  - *Acid Rain*: Verursacht draußen ohne Mantel/Rüstung leichten Schaden, verstärkt Schleime.
+  - *Blackout*: Straßenlaternen fallen aus — nur Neon-Schilder, Fahrzeugscheinwerfer und Optik-Implantate spenden Licht.
+  - *Corporate Gala*: **Apex Omakase (`3F`)** zahlt für eine Nacht doppelte Preise auf `B4`-Delikatessen.
+
+---
+
+## 3. Cyberpunk-Welt-Interaktionen
+- **Hacking-Terminals**:
+  - Bestehende Konsolen (`terminal`-Tiles) in Gebäuden, `B1` und `B4` hackbar machen — öffnet Abkürzungen/Türen, deaktiviert Sicherheitsdrohnen, deckt Teile der Ebene auf oder liefert Credchips.
+- **Fahrbare Maglev-Bahn (`B1`)**:
+  - In den bereits fahrenden *Undercity Maglev Express* einsteigen, um schnell zwischen Stationen/Sektoren zu reisen (inkl. Ticket-Automaten oder Schwarzfahren mit Risiko).
+- **Pod `1F-05` Cryo-Kühlschrank**:
+  - Ausbau des Waffen-Stashs um ein kaufbares Cryo-Fach, um seltene Sashimi-Beute ohne Frischeverlust zwischenzulagern.
+
+---
+
+## 4. Cyberware-Erweiterungen (Phase 4b)
+- **Prototype-Blueprints (Loot in `B3`/`B4`)**:
+  - Ultra-seltene *Chrome-Schematics* (z. B. *Sovereign Bio-Core* oder *Hydraulic Grip* mit Knockback), die nur in den tiefen Ebenen droppen und bei Ripperdoc Vance eingebaut werden können.
+- **Neuro-Blocker & Glitch-Flair**:
+  - Kaufbarer *Neuro-Blocker* (`20₵` bei Vance), um den `-20 %` Cyberpsycho-Malus bei *Kuro-Neko* und *Apex Omakase* temporär zu unterdrücken.
+  - Subtile kosmetische Log-/HUD-Glitches im *Edgerunner*- und *Cyberpsycho*-Bereich.
+
+---
+
+## 5. UI & Quality-of-Life
+- **Karten-Overlay / Z-Level-Minimap** (z. B. auf Taste `Tab` oder `N`, da `M` für Audio-Mute belegt ist):
+  - Kompakte Übersicht aller bereits erkundeten Räume, Kanaldeckel, Schächte und Restaurants pro Ebene.
+- **Contract-Anzeige ohne Elevation-Panel**:
+  - Optionaler kompakter Contract-Ticker oder eigenes Tastenkürzel (z. B. `C`), um den aktiven Restaurant-Auftrag jederzeit kurz einzublenden.

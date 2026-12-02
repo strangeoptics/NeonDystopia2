@@ -9,124 +9,122 @@
     <div id="app">
       <aside id="sidebar">
         <section class="panel" id="stats-panel">
-          <div class="panel-header panel-header-row">
-            <span>Player Stats</span>
-            <div class="header-btn-group">
-              <button id="open-bestiary-btn" class="mini-btn" title="Hunter's Bestiary / Bio-Codex (B — buy at Ripperdoc Vance)">CODEX</button>
-              <button id="open-saves-btn" class="mini-btn" title="Profiles &amp; Saves (P)">SAVES</button>
-            </div>
+          <div class="panel-title-inline">├─STATS─┤</div>
+          <div class="panel-title-actions">
+            <button id="open-bestiary-btn" class="mini-btn" title="Hunter's Bestiary / Bio-Codex (B — buy at Ripperdoc Vance)">[B:CODEX]</button>
+            <button id="open-saves-btn" class="mini-btn" title="Profiles &amp; Saves (P)">[P:SAVES]</button>
           </div>
           <div class="stats-body" id="stats-body"></div>
         </section>
 
         <section class="panel" id="inventory-panel">
-          <div class="panel-header">Inventory</div>
+          <div class="panel-title-inline" id="inventory-title">├─INVENTORY─┤</div>
           <div class="inventory-body" id="inventory-body"></div>
         </section>
       </aside>
 
       <main id="viewport-container">
         <canvas id="game-canvas"></canvas>
-        <div id="shop-modal" class="panel hidden">
+        <div id="shop-modal" class="panel modal-panel hidden">
           <div class="shop-header">
-            <span>RIPPERDOC VANCE — CLINIC &amp; CHROME</span>
-            <button id="shop-close-btn" class="inv-drop">ESC</button>
+            <span>═ RIPPERDOC VANCE :: CLINIC &amp; CHROME ═</span>
+            <button id="shop-close-btn" class="inv-drop">[ESC]</button>
           </div>
           <div class="bestiary-tabs">
-            <button id="shop-tab-gear" class="dev-btn bestiary-tab active">Gear &amp; Coolers</button>
-            <button id="shop-tab-cyberware" class="dev-btn bestiary-tab">Cyberware Surgery</button>
+            <button id="shop-tab-gear" class="dev-btn bestiary-tab active">[GEAR &amp; COOLERS]</button>
+            <button id="shop-tab-cyberware" class="dev-btn bestiary-tab">[CYBERWARE SURGERY]</button>
           </div>
           <div id="shop-gear-view">
             <div id="shop-list"></div>
-            <div class="shop-footer">Press 1-6 or click to buy · ESC to close</div>
+            <div class="shop-footer">[1-6] or Click: Buy  |  [ESC]: Close</div>
           </div>
           <div id="shop-cyber-view" class="hidden">
             <div id="cyber-summary" class="bestiary-summary"></div>
             <div id="cyber-list" class="cyber-list"></div>
-            <div class="shop-footer">Click to install/swap (50% trade-in) · Remove restores Humanity · ESC to close</div>
+            <div class="shop-footer">Click: Install/Swap (50% trade-in)  |  Remove restores Humanity  |  [ESC]: Close</div>
           </div>
         </div>
 
-        <div id="stash-modal" class="panel hidden">
+        <div id="stash-modal" class="panel modal-panel hidden">
           <div class="shop-header">
-            <span>POD 1F-05 — HOMEBASE &amp; WEAPON STASH</span>
-            <button id="stash-close-btn" class="inv-drop">ESC</button>
+            <span>═ POD 1F-05 :: HOMEBASE &amp; STASH ═</span>
+            <button id="stash-close-btn" class="inv-drop">[ESC]</button>
           </div>
           <div class="saves-actions">
-            <button id="pod-sleep-btn" class="dev-btn dev-btn-accent">Sleep in Pod (Full HP + World Respawn)</button>
+            <button id="pod-sleep-btn" class="dev-btn dev-btn-accent">[SLEEP IN POD :: FULL HP + WORLD RESPAWN]</button>
           </div>
-          <div class="saves-subhead" id="stash-stored-head">Stored Weapons (0/12)</div>
+          <div class="saves-subhead" id="stash-stored-head">── STORED WEAPONS (0/12) ──</div>
           <div id="stash-stored-list" class="stash-list"></div>
-          <div class="saves-subhead" style="margin-top:8px;">Carried Weapons (Click to Store)</div>
+          <div class="saves-subhead">── CARRIED WEAPONS (CLICK TO STORE) ──</div>
           <div id="stash-carried-list" class="stash-list"></div>
-          <div class="shop-footer">Click stored weapon to withdraw · Click carried weapon to store · ESC to close</div>
+          <div class="shop-footer">Click stored: Withdraw  |  Click carried: Store  |  [ESC]: Close</div>
         </div>
 
-        <div id="bestiary-modal" class="panel hidden">
+        <div id="bestiary-modal" class="panel modal-panel hidden">
           <div class="shop-header">
-            <span>HUNTER'S BIO-CODEX — BESTIARY (B)</span>
-            <button id="bestiary-close-btn" class="inv-drop">ESC</button>
+            <span>═ HUNTER'S BIO-CODEX :: BESTIARY (B) ═</span>
+            <button id="bestiary-close-btn" class="inv-drop">[ESC]</button>
           </div>
           <div id="bestiary-summary" class="bestiary-summary"></div>
           <div id="bestiary-tabs" class="bestiary-tabs">
-            <button class="dev-btn bestiary-tab active" data-filter="all">All</button>
-            <button class="dev-btn bestiary-tab" data-filter="2">B2 Sewers</button>
-            <button class="dev-btn bestiary-tab" data-filter="1">B3 Sump</button>
-            <button class="dev-btn bestiary-tab" data-filter="0">B4 Reactor</button>
+            <button class="dev-btn bestiary-tab active" data-filter="all">[ALL]</button>
+            <button class="dev-btn bestiary-tab" data-filter="2">[B2 SEWERS]</button>
+            <button class="dev-btn bestiary-tab" data-filter="1">[B3 SUMP]</button>
+            <button class="dev-btn bestiary-tab" data-filter="0">[B4 REACTOR]</button>
           </div>
           <div id="bestiary-list" class="bestiary-list"></div>
-          <div class="shop-footer">Fight creatures in combat to log them · Harvest with Precision/Thermal blades for max Cryptos · ESC/B to close</div>
+          <div class="shop-footer">Fight to log  |  Precision/Thermal blades = max ₵  |  [ESC/B]: Close</div>
         </div>
 
-        <div id="saves-modal" class="panel hidden">
+        <div id="saves-modal" class="panel modal-panel hidden">
           <div class="shop-header">
-            <span>PROFILES &amp; SAVE SLOTS</span>
-            <button id="saves-close-btn" class="inv-drop">ESC</button>
+            <span>═ PROFILES &amp; SAVE SLOTS ═</span>
+            <button id="saves-close-btn" class="inv-drop">[ESC]</button>
           </div>
           <div class="saves-actions">
-            <button id="save-now-btn" class="dev-btn dev-btn-accent">Save Current Runner</button>
-            <button id="restart-run-btn" class="dev-btn dev-btn-danger" title="Reset world, stats, inventory, and progress for this runner">Restart Run</button>
+            <button id="save-now-btn" class="dev-btn dev-btn-accent">[SAVE CURRENT RUNNER]</button>
+            <button id="restart-run-btn" class="dev-btn dev-btn-danger" title="Reset world, stats, inventory, and progress for this runner">[RESTART RUN]</button>
           </div>
           <div id="saves-list"></div>
           <div class="saves-new-box">
-            <div class="saves-subhead">New Runner</div>
+            <div class="saves-subhead">── NEW RUNNER ──</div>
             <div class="saves-form-row">
               <input id="new-runner-name" class="retro-input" type="text" maxlength="18" placeholder="Runner name (e.g. Vex)" />
               <select id="new-runner-class" class="retro-input"></select>
-              <button id="create-runner-btn" class="dev-btn">Start</button>
+              <button id="create-runner-btn" class="dev-btn dev-btn-accent">[START]</button>
             </div>
-            <div id="new-runner-desc" class="shop-footer" style="text-align:left;margin-top:4px;"></div>
+            <div id="new-runner-desc" class="shop-footer shop-footer-left"></div>
           </div>
         </div>
 
-        <div id="dev-modal" class="panel hidden">
-          <div class="shop-header" style="color:var(--accent-yellow);">
-            <span>DEV PANEL (Ctrl+Shift+D / F9)</span>
-            <button id="dev-close-btn" class="inv-drop">ESC</button>
+        <div id="dev-modal" class="panel modal-panel hidden">
+          <div class="shop-header dev-header">
+            <span>═ DEV PANEL (Ctrl+Shift+D / F9) ═</span>
+            <button id="dev-close-btn" class="inv-drop">[ESC]</button>
           </div>
-          <div class="saves-subhead">Quick Teleport</div>
+          <div class="saves-subhead">── QUICK TELEPORT ──</div>
           <div id="dev-teleports" class="dev-grid"></div>
-          <div class="saves-subhead" style="margin-top:8px;">Custom Coordinates &amp; URL</div>
+          <div class="saves-subhead">── CUSTOM COORDINATES &amp; URL ──</div>
           <div class="saves-form-row">
             <input id="dev-x" class="retro-input retro-num" type="number" min="0" max="107" placeholder="X" />
             <input id="dev-y" class="retro-input retro-num" type="number" min="0" max="63" placeholder="Y" />
             <input id="dev-z" class="retro-input retro-num" type="number" min="0" max="7" placeholder="Z" />
-            <button id="dev-tp-btn" class="dev-btn">Go</button>
-            <button id="dev-copy-url-btn" class="dev-btn dev-btn-accent">Copy URL</button>
+            <button id="dev-tp-btn" class="dev-btn">[GO]</button>
+            <button id="dev-copy-url-btn" class="dev-btn dev-btn-accent">[COPY URL]</button>
           </div>
-          <div class="saves-subhead" style="margin-top:8px;">Cheats &amp; Test Spawns</div>
+          <div class="saves-subhead">── CHEATS &amp; TEST SPAWNS ──</div>
           <div id="dev-cheats" class="dev-grid"></div>
         </div>
       </main>
 
       <footer id="bottom-bar">
         <section class="panel bottom-panel" id="log-panel">
-          <div class="panel-title-inline">├─Log─┤</div>
+          <div class="panel-title-inline">├─LOG─┤</div>
           <div id="log-messages"></div>
         </section>
 
         <section class="panel bottom-panel" id="mouseview-panel">
-          <div class="panel-title-inline">├─Mouseview─┤</div>
+          <div class="panel-title-inline">├─MOUSEVIEW─┤</div>
           <div id="mouseview-content"></div>
         </section>
       </footer>
