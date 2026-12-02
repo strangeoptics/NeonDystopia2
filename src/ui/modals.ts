@@ -1,9 +1,11 @@
+import { CYBERWARE_CATALOG, CYBERWARE_LIST, CYBERWARE_SLOT_LABELS, CYBERWARE_SLOTS } from '../data/cyberware';
 import { BESTIARY_CATALOG, BestiarySystem } from '../systems/bestiarySystem';
+import { computeCyberwareEffects, MAX_HUMANITY } from '../systems/cyberwareSystem';
 import { MAX_STASH_SLOTS } from '../systems/homebaseSystem';
 import { CUT_QUALITY_META } from '../systems/sashimiSystem';
 import { PLAYER_ARCHETYPES, TELEPORT_PRESETS } from '../systems/saveSystem';
 import { getOfferDisplayName, RIPPERDOC_OFFERS } from '../systems/shopSystem';
-import { Item, PlayerArchetypeId, SaveSlotData } from '../types';
+import { CyberwareId, CyberwareSlot, InstalledCyberware, Item, PlayerArchetypeId, PlayerStats, SaveSlotData } from '../types';
 import { escapeHtml } from './escapeHtml';
 
 export interface DevCheatSpec {
@@ -13,6 +15,10 @@ export interface DevCheatSpec {
 
 export interface ModalsCallbacks {
   onPurchaseOffer: (idx: number) => void;
+  onInstallCyberware: (id: CyberwareId) => void;
+  onRemoveCyberware: (slot: CyberwareSlot) => void;
+  getInstalledCyberware: () => InstalledCyberware;
+  getPlayerStats: () => PlayerStats;
   onSaveNow: () => void;
   onRestartRun: () => void;
   onStartNewRunner: (name: string, archetypeId: PlayerArchetypeId) => void;
@@ -44,6 +50,13 @@ export class GameModals {
 
   private shopModal: HTMLElement;
   private shopList: HTMLElement;
+  private shopGearView: HTMLElement;
+  private shopCyberView: HTMLElement;
+  private shopTabGear: HTMLElement;
+  private shopTabCyber: HTMLElement;
+  private cyberSummary: HTMLElement;
+  private cyberList: HTMLElement;
+  private shopActiveTab: 'gear' | 'cyberware' = 'gear';
   private savesModal: HTMLElement;
   private savesList: HTMLElement;
   private devModal: HTMLElement;
@@ -67,6 +80,12 @@ export class GameModals {
     this.cb = callbacks;
     this.shopModal = document.getElementById('shop-modal') as HTMLElement;
     this.shopList = document.getElementById('shop-list') as HTMLElement;
+    this.shopGearView = document.getElementById('shop-gear-view') as HTMLElement;
+    this.shopCyberView = document.getElementById('shop-cyber-view') as HTMLElement;
+    this.shopTabGear = document.getElementById('shop-tab-gear') as HTMLElement;
+    this.shopTabCyber = document.getElementById('shop-tab-cyberware') as HTMLElement;
+    this.cyberSummary = document.getElementById('cyber-summary') as HTMLElement;
+    this.cyberList = document.getElementById('cyber-list') as HTMLElement;
     this.savesModal = document.getElementById('saves-modal') as HTMLElement;
     this.savesList = document.getElementById('saves-list') as HTMLElement;
     this.devModal = document.getElementById('dev-modal') as HTMLElement;
@@ -84,6 +103,8 @@ export class GameModals {
     this.devZInput = document.getElementById('dev-z') as HTMLInputElement;
 
     document.getElementById('shop-close-btn')?.addEventListener('click', () => this.closeShop());
+    this.shopTabGear.addEventListener('click', () => this.setShopTab('gear'));
+    this.shopTabCyber.addEventListener('click', () => this.setShopTab('cyberware'));
     document.getElementById('open-saves-btn')?.addEventListener('click', () => this.openSaves());
     document.getElementById('saves-close-btn')?.addEventListener('click', () => this.closeSaves());
     document.getElementById('save-now-btn')?.addEventListener('click', () => this.cb.onSaveNow());
@@ -124,14 +145,97 @@ export class GameModals {
 
   public openShop(): void {
     this.closeBestiary();
+    this.closeStash();
     this.shopOpen = true;
-    this.renderShop();
+    this.setShopTab(this.shopActiveTab);
     this.shopModal.classList.remove('hidden');
+  }
+
+  public setShopTab(tab: 'gear' | 'cyberware'): void {
+    this.shopActiveTab = tab;
+    const isGear = tab === 'gear';
+    this.shopTabGear.classList.toggle('active', isGear);
+    this.shopTabCyber.classList.toggle('active', !isGear);
+    this.shopGearView.classList.toggle('hidden', !isGear);
+    this.shopCyberView.classList.toggle('hidden', isGear);
+    if (isGear) {
+      this.renderShop();
+    } else {
+      this.renderCyberware();
+    }
   }
 
   public closeShop(): void {
     this.shopOpen = false;
     this.shopModal.classList.add('hidden');
+  }
+
+  public renderCyberware(): void {
+    const installed = this.cb.getInstalledCyberware();
+    const stats = this.cb.getPlayerStats();
+    const fx = computeCyberwareEffects(installed);
+
+    const hColor =
+      fx.humanityState === 'cyberpsycho'
+        ? '#ff6868'
+        : fx.humanityState === 'edgerunner'
+          ? '#f0d848'
+          : '#64e84c';
+    const stateLabel =
+      fx.humanityState === 'cyberpsycho'
+        ? 'CYBERPSYCHO (-20% Luxury Sales)'
+        : fx.humanityState === 'edgerunner'
+          ? 'EDGERUNNER (+2 ATK)'
+          : 'STABLE';
+
+    this.cyberSummary.innerHTML = `
+      <span>Humanity: <b style="color:${hColor}">${fx.humanity}/${MAX_HUMANITY}</b> (${stateLabel})</span>
+      <span>Cryptos: <b>${stats.cryptos}₵</b> · Rep <b>${stats.reputation}</b></span>
+    `;
+
+    this.cyberList.innerHTML = '';
+    for (const slot of CYBERWARE_SLOTS) {
+      const currentId = installed[slot];
+      const currentSpec = currentId ? CYBERWARE_CATALOG[currentId] : undefined;
+
+      const header = document.createElement('div');
+      header.className = 'cyber-slot-header';
+      header.innerHTML = `<span>${escapeHtml(CYBERWARE_SLOT_LABELS[slot])}${currentSpec ? ` — ${escapeHtml(currentSpec.name)}` : ' — Empty'}</span>`;
+
+      if (currentSpec) {
+        const remBtn = document.createElement('button');
+        remBtn.className = 'inv-drop';
+        remBtn.textContent = `Remove (+${Math.floor(currentSpec.price * 0.5)}₵)`;
+        remBtn.addEventListener('click', () => this.cb.onRemoveCyberware(slot));
+        header.appendChild(remBtn);
+      }
+      this.cyberList.appendChild(header);
+
+      const slotOffers = CYBERWARE_LIST.filter((c) => c.slot === slot);
+      for (const spec of slotOffers) {
+        const isInstalled = currentId === spec.id;
+        const repLocked = stats.reputation < spec.minRep;
+        const tradeIn = currentSpec && !isInstalled ? Math.floor(currentSpec.price * 0.5) : 0;
+        const netCost = Math.max(0, spec.price - tradeIn);
+
+        const row = document.createElement('div');
+        row.className = `cyber-row${isInstalled ? ' installed' : ''}${repLocked && !isInstalled ? ' locked' : ''}`;
+        row.innerHTML = `
+          <div class="cyber-info">
+            <span class="cyber-name">${escapeHtml(spec.name)} <span style="color:#5ce1e6;font-weight:normal">(${escapeHtml(spec.shortTag)})</span></span>
+            <span class="cyber-desc">${escapeHtml(spec.description)}</span>
+          </div>
+          <div class="cyber-meta">
+            ${isInstalled ? '<span style="color:#64e84c">INSTALLED</span>' : `${netCost}₵`}<br/>
+            <span style="color:#9aa5a2;font-size:10px">-${spec.humanityCost} Hum${spec.minRep > 0 ? ` · ${spec.minRep} Rep` : ''}</span>
+          </div>
+        `;
+        if (!isInstalled) {
+          row.addEventListener('click', () => this.cb.onInstallCyberware(spec.id));
+        }
+        this.cyberList.appendChild(row);
+      }
+    }
   }
 
   public renderShop(): void {

@@ -37,11 +37,22 @@
         <canvas id="game-canvas"></canvas>
         <div id="shop-modal" class="panel hidden">
           <div class="shop-header">
-            <span>RIPPERDOC VANCE — GEAR &amp; COOLERS</span>
+            <span>RIPPERDOC VANCE — CLINIC &amp; CHROME</span>
             <button id="shop-close-btn" class="inv-drop">ESC</button>
           </div>
-          <div id="shop-list"></div>
-          <div class="shop-footer">Press 1-6 or click to buy · ESC to close</div>
+          <div class="bestiary-tabs">
+            <button id="shop-tab-gear" class="dev-btn bestiary-tab active">Gear &amp; Coolers</button>
+            <button id="shop-tab-cyberware" class="dev-btn bestiary-tab">Cyberware Surgery</button>
+          </div>
+          <div id="shop-gear-view">
+            <div id="shop-list"></div>
+            <div class="shop-footer">Press 1-6 or click to buy · ESC to close</div>
+          </div>
+          <div id="shop-cyber-view" class="hidden">
+            <div id="cyber-summary" class="bestiary-summary"></div>
+            <div id="cyber-list" class="cyber-list"></div>
+            <div class="shop-footer">Click to install/swap (50% trade-in) · Remove restores Humanity · ESC to close</div>
+          </div>
         </div>
 
         <div id="stash-modal" class="panel hidden">

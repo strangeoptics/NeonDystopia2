@@ -197,6 +197,36 @@ export interface BestiaryProgressRecord {
   bestCut?: CutQuality;
 }
 
+export type CyberwareSlot = 'optics' | 'nervous' | 'arms' | 'torso';
+
+export type CyberwareId =
+  | 'gourmet_scanner'
+  | 'lowlight_optics'
+  | 'bio_thermal'
+  | 'synaptic_evade'
+  | 'adrenaline_surge'
+  | 'micro_sandevistan'
+  | 'servo_wrists'
+  | 'mantis_blades'
+  | 'thermal_edge_injector'
+  | 'internal_cryo_pouch'
+  | 'titanium_weave'
+  | 'biotoxin_scrubber';
+
+export type InstalledCyberware = Partial<Record<CyberwareSlot, CyberwareId>>;
+
+export interface CyberwareSpec {
+  id: CyberwareId;
+  slot: CyberwareSlot;
+  name: string;
+  tier: 1 | 2 | 3;
+  price: number;
+  minRep: number;
+  humanityCost: number;
+  shortTag: string;
+  description: string;
+}
+
 export interface SaveSlotData {
   id: string;
   playerName: string;
@@ -222,6 +252,8 @@ export interface SaveSlotData {
   worldSeed?: number;
   /** Weapons stored in Capsule Pod 1F-05 Weapon Stash */
   podStash?: Item[];
+  /** Installed Ripperdoc Cyberware implants per body slot */
+  cyberware?: InstalledCyberware;
 }
 
 export interface PlayerStats {

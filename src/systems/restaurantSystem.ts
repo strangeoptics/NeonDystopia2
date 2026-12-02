@@ -1,5 +1,6 @@
 import { RESTAURANTS, RestaurantId } from '../data/restaurants';
 import { Item, LogFn, PlayerStats } from '../types';
+import { CyberwareEffects } from './cyberwareSystem';
 import { calculateMeatValue, CUT_QUALITY_META } from './sashimiSystem';
 
 export function getHunterRank(reputation: number): string {
@@ -25,7 +26,8 @@ export function interactWithRestaurant(
   restaurantId: string,
   inventory: Item[],
   stats: PlayerStats,
-  log: LogFn
+  log: LogFn,
+  cyberFx?: CyberwareEffects
 ): SaleResult {
   const rest = RESTAURANTS[restaurantId as RestaurantId];
   if (!rest) {
@@ -81,7 +83,14 @@ export function interactWithRestaurant(
 
     // Prestige bonus for B4 Tier-3 delicacies at Apex Omakase!
     const apexB4Bonus = rest.tier === 4 && tier === 3 ? 1.3 : 1.0;
-    const payout = Math.max(1, Math.round(baseEst * rest.priceMultiplier * apexB4Bonus));
+    const servoBonus =
+      (cut === 'clean' || cut === 'seared') && cyberFx ? cyberFx.cleanSaleMultiplier : 1.0;
+    const cyberpsychoMult =
+      rest.tier >= 3 && cyberFx ? cyberFx.highEndRestaurantPenalty : 1.0;
+    const payout = Math.max(
+      1,
+      Math.round(baseEst * rest.priceMultiplier * apexB4Bonus * servoBonus * cyberpsychoMult)
+    );
 
     inventory.splice(i, 1);
     soldCount++;

@@ -1,4 +1,5 @@
 import { CellInspection } from '../renderer';
+import { CyberwareEffects, MAX_HUMANITY } from '../systems/cyberwareSystem';
 import { getHunterRank } from '../systems/restaurantSystem';
 import { calculateMeatValue, CUT_QUALITY_META, getBestCoolerInfo, getFreshnessGrade } from '../systems/sashimiSystem';
 import { PLAYER_ARCHETYPES } from '../systems/saveSystem';
@@ -42,13 +43,44 @@ export class HudView {
     playerName: string,
     archetypeId: PlayerArchetypeId,
     stats: PlayerStats,
-    inventory: Item[]
+    inventory: Item[],
+    cyberFx?: CyberwareEffects,
+    sandevistanState?: { activeTurns: number; cooldown: number }
   ): void {
     const hpColor = stats.hp <= 30 ? 'color:#ff6868;font-weight:bold' : '';
     const rank = getHunterRank(stats.reputation);
-    const cooler = getBestCoolerInfo(inventory);
+    const cooler = getBestCoolerInfo(inventory, cyberFx);
     const coolerLine = cooler.mult < 1 ? `\nCooler: ${cooler.label}` : '';
     const archName = PLAYER_ARCHETYPES[archetypeId]?.name ?? archetypeId;
+
+    let humanityLine = '';
+    if (cyberFx && cyberFx.humanity < MAX_HUMANITY) {
+      const hColor =
+        cyberFx.humanityState === 'cyberpsycho'
+          ? '#ff6868'
+          : cyberFx.humanityState === 'edgerunner'
+            ? '#f0d848'
+            : '#5ce1e6';
+      const hTag =
+        cyberFx.humanityState === 'cyberpsycho'
+          ? 'PSYCHO'
+          : cyberFx.humanityState === 'edgerunner'
+            ? 'EDGE'
+            : 'OK';
+      humanityLine = `\n<span style="color:${hColor}">Humanity: ${cyberFx.humanity}/${MAX_HUMANITY} (${hTag})</span>`;
+    }
+
+    let sandyLine = '';
+    if (cyberFx?.hasSandevistan && sandevistanState) {
+      const sLabel =
+        sandevistanState.activeTurns > 0
+          ? `<span style="color:#64e84c;font-weight:bold">ACTIVE (${sandevistanState.activeTurns}t)</span>`
+          : sandevistanState.cooldown > 0
+            ? `<span style="color:#9aa5a2">CD ${sandevistanState.cooldown}t</span>`
+            : `<span style="color:#5ce1e6">READY</span>`;
+      sandyLine = `\nSandevistan [Q]: ${sLabel}`;
+    }
+
     this.statsBody.innerHTML =
       `<span style="color:#f0d848;font-weight:bold">${escapeHtml(playerName)}</span> <span style="color:#9aa5a2;font-size:11px">(${escapeHtml(archName)})</span>\n` +
       `<span style="${hpColor}">HP: ${stats.hp}/${stats.maxHp}</span>\n` +
@@ -56,7 +88,7 @@ export class HudView {
       `Defense: ${stats.defense}\n` +
       `<div class="stat-spacer"></div>` +
       `Cryptos: ${stats.cryptos}\n` +
-      `Rep: ${stats.reputation} (${rank})${coolerLine}`;
+      `Rep: ${stats.reputation} (${rank})${coolerLine}${humanityLine}${sandyLine}`;
   }
 
   public renderLevelPanel(state: LevelPanelState): void {
@@ -179,7 +211,11 @@ export class HudView {
     this.mouseviewEl.innerHTML = html;
   }
 
-  public renderMouseview(info: CellInspection | null): void {
+  public renderMouseview(
+    info: CellInspection | null,
+    gourmetScanner = false,
+    activeContract?: ContractSpec
+  ): void {
     if (!info) {
       this.setMouseviewHtml(`<div class="mv-meta">Hover over any ASCII tile to inspect it.</div>`);
       return;
@@ -218,7 +254,13 @@ export class HudView {
     } else if (info.entity) {
       title = info.entity.name;
       if (info.entity.hostile) {
-        desc = `HP ${info.entity.hp}/${info.entity.maxHp} · ATK ${info.entity.attack} · DEF ${info.entity.defense} · ${info.entity.description}`;
+        let gourmetTag = '';
+        if (gourmetScanner && info.entity.meatDrop) {
+          const cleanEst = Math.round(info.entity.meatDrop.baseValue * 1.5 * 1.35);
+          const isTarget = activeContract && activeContract.targetMeatName === info.entity.meatDrop.name;
+          gourmetTag = ` [${isTarget ? '★ CONTRACT · ' : ''}T${info.entity.meatDrop.tier} ~${cleanEst}₵ Prime Clean]`;
+        }
+        desc = `HP ${info.entity.hp}/${info.entity.maxHp} · ATK ${info.entity.attack} · DEF ${info.entity.defense}${gourmetTag} · ${info.entity.description}`;
       } else {
         desc = info.entity.description;
       }

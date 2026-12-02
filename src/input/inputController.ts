@@ -22,6 +22,7 @@ export interface InputCallbacks {
   onToggleFov: () => void;
   onToggleRain: () => void;
   onToggleAudio: () => void;
+  onActivateSandevistan: () => void;
   onUserGesture: () => void;
   isDead: () => boolean;
   isDevOpen: () => boolean;
@@ -224,6 +225,9 @@ export class InputController {
       return true;
     } else if (key === 'm' || key === 'M') {
       this.cb.onToggleAudio();
+      return true;
+    } else if (key === 'q' || key === 'Q') {
+      this.cb.onActivateSandevistan();
       return true;
     } else {
       return false;

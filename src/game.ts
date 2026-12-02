@@ -6,6 +6,14 @@ import { RainSystem } from './rain';
 import { AsciiRenderer } from './renderer';
 import { BestiarySystem } from './systems/bestiarySystem';
 import { ContractSystem } from './systems/contractSystem';
+import {
+  computeCyberwareEffects,
+  CyberwareEffects,
+  installCyberware,
+  removeCyberware,
+  SANDEVISTAN_COOLDOWN,
+  SANDEVISTAN_DURATION,
+} from './systems/cyberwareSystem';
 import { createDevCheats } from './systems/devCheats';
 import {
   depositWeaponToStash,
@@ -19,6 +27,7 @@ import {
   dropInventorySlot,
   getEquippedWeapon,
   pickupGroundItem,
+  recomputePlayerStats,
   useOrEquipInventorySlot,
 } from './systems/inventorySystem';
 import { NpcSystem } from './systems/npcSystem';
@@ -33,7 +42,18 @@ import {
 } from './systems/saveSystem';
 import { buyShopOffer, RIPPERDOC_OFFERS } from './systems/shopSystem';
 import { TrafficSystem } from './systems/trafficSystem';
-import { Entity, Item, LogMessage, PlayerArchetypeId, PlayerStats, SaveSlotData, WorldData } from './types';
+import {
+  CyberwareId,
+  CyberwareSlot,
+  Entity,
+  InstalledCyberware,
+  Item,
+  LogMessage,
+  PlayerArchetypeId,
+  PlayerStats,
+  SaveSlotData,
+  WorldData,
+} from './types';
 import { HudView } from './ui/hudView';
 import { DevCheatSpec, GameModals } from './ui/modals';
 import { B1_Z, B2_Z, B3_Z, B4_Z, createWorld, GROUND_Z } from './world';
@@ -59,6 +79,11 @@ export class NeonDystopiaGame {
   private stats: PlayerStats;
   private inventory: Item[] = [];
   private podStash: Item[] = [];
+  private cyberware: InstalledCyberware = {};
+  private sandevistanActiveTurns = 0;
+  private sandevistanCooldown = 0;
+  private adrenalineActiveTurns = 0;
+  private adrenalineUsedTonight = false;
   private logs: LogMessage[] = [];
   private hoverTile: { x: number; y: number } | null = null;
   private mouseviewTimer = 0;
@@ -102,6 +127,10 @@ export class NeonDystopiaGame {
 
     this.modals = new GameModals({
       onPurchaseOffer: (idx) => this.purchaseOffer(idx),
+      onInstallCyberware: (id) => this.handleInstallCyberware(id),
+      onRemoveCyberware: (slot) => this.handleRemoveCyberware(slot),
+      getInstalledCyberware: () => this.cyberware,
+      getPlayerStats: () => this.stats,
       onSaveNow: () => this.persistCurrentSave(true),
       onRestartRun: () => this.restartCurrentRun(),
       onStartNewRunner: (name, arch) => this.startNewRunner(name, arch),
@@ -213,6 +242,7 @@ export class NeonDystopiaGame {
         this.addLog(`Web Audio SFX & Ambience ${on ? 'ENABLED' : 'MUTED'}.`, 'info');
         this.renderLevelPanel();
       },
+      onActivateSandevistan: () => this.handleActivateSandevistan(),
       onUserGesture: () => {
         this.audio.unlock();
         this.syncAmbience();
@@ -313,7 +343,8 @@ export class NeonDystopiaGame {
         tilePos.y,
         this.effectiveViewZ
       );
-      this.hud.renderMouseview(info);
+      const fx = this.getCyberFx();
+      this.hud.renderMouseview(info, fx.gourmetScanner, this.contracts.active);
     } else {
       this.hud.renderMouseview(null);
     }
@@ -322,7 +353,13 @@ export class NeonDystopiaGame {
   private handleUseSlot(slotIdx: number): void {
     const itemBefore = this.inventory[slotIdx];
     const isConsumable = itemBefore?.category === 'consumable';
-    const res = useOrEquipInventorySlot(slotIdx, this.inventory, this.stats, (t, tone) => this.addLog(t, tone));
+    const res = useOrEquipInventorySlot(
+      slotIdx,
+      this.inventory,
+      this.stats,
+      (t, tone) => this.addLog(t, tone),
+      this.getCyberFx()
+    );
     if (res.statsChanged || res.inventoryChanged) {
       this.audio.playUseItem(isConsumable);
     }
@@ -331,15 +368,27 @@ export class NeonDystopiaGame {
   }
 
   private handleDropSlot(slotIdx: number): void {
-    const res = dropInventorySlot(slotIdx, this.world, this.player, this.inventory, this.stats, (t, tone) =>
-      this.addLog(t, tone)
+    const res = dropInventorySlot(
+      slotIdx,
+      this.world,
+      this.player,
+      this.inventory,
+      this.stats,
+      (t, tone) => this.addLog(t, tone),
+      this.getCyberFx()
     );
     if (res.statsChanged) this.renderStats();
     if (res.inventoryChanged) this.renderInventory();
   }
 
   private deliverToRestaurant(restaurantId: string): void {
-    const res = interactWithRestaurant(restaurantId, this.inventory, this.stats, (t, tone) => this.addLog(t, tone));
+    const res = interactWithRestaurant(
+      restaurantId,
+      this.inventory,
+      this.stats,
+      (t, tone) => this.addLog(t, tone),
+      this.getCyberFx()
+    );
     if (res.soldCount > 0) {
       const contractCompleted = this.contracts.checkDelivery(restaurantId, res.soldItems, this.stats, (t, tone) =>
         this.addLog(t, tone)
@@ -425,18 +474,20 @@ export class NeonDystopiaGame {
     if (blocker) {
       if (blocker.hostile) {
         const weapon = getEquippedWeapon(this.inventory);
+        const fx = this.getCyberFx();
         this.bestiary.recordCombatEncounter(blocker, (t, tone) => this.addLog(t, tone));
         const killedId = this.npcs.attackEnemy(
           this.world,
           blocker,
           this.stats,
           (t, tone) => this.addLog(t, tone),
-          weapon
+          weapon,
+          fx
         );
-        this.audio.playAttackHit(weapon?.cutStyle, Boolean(killedId));
+        this.audio.playAttackHit(fx.alwaysCleanCut ? 'precision' : weapon?.cutStyle, Boolean(killedId));
         if (killedId) {
           if (blocker.meatDrop) {
-            this.bestiary.recordHarvest(blocker, getCutQualityForWeapon(weapon));
+            this.bestiary.recordHarvest(blocker, fx.alwaysCleanCut ? 'clean' : getCutQualityForWeapon(weapon));
           }
           this.defeatedEnemyIds.push(killedId);
           this.persistCurrentSave(false);
@@ -507,31 +558,68 @@ export class NeonDystopiaGame {
 
   private runEnemyTurn(): void {
     if (this.isDead) return;
-    const meatChanged = decayMeatTurn(this.inventory, this.world.items, (t, tone) => this.addLog(t, tone));
+    const fx = this.getCyberFx();
+    const meatChanged = decayMeatTurn(this.inventory, this.world.items, (t, tone) => this.addLog(t, tone), fx);
     if (meatChanged) {
       this.renderInventory();
     }
 
-    const hpBefore = this.stats.hp;
-    const flatlined = this.npcs.runEnemyTurn(
-      this.world,
-      this.player,
-      this.stats,
-      this.fov,
-      this.traffic,
-      (t, tone) => this.addLog(t, tone),
-      () => this.renderStats(),
-      (attacker) => this.bestiary.recordCombatEncounter(attacker, (t, tone) => this.addLog(t, tone))
-    );
-    if (this.godMode && this.stats.hp < this.stats.maxHp) {
-      this.stats.hp = this.stats.maxHp;
+    if (this.adrenalineActiveTurns > 0) {
+      this.adrenalineActiveTurns--;
+      if (this.adrenalineActiveTurns === 0) {
+        this.syncCyberwareEffects();
+        this.addLog('Adrenaline Surge fades.', 'info');
+      }
+    }
+
+    if (this.sandevistanActiveTurns > 0) {
+      this.sandevistanActiveTurns--;
+      if (this.sandevistanActiveTurns === 0) {
+        this.addLog('Micro-Sandevistan time-dilation ends.', 'info');
+      }
       this.renderStats();
     } else {
-      if (this.stats.hp < hpBefore || flatlined) {
-        this.audio.playPlayerHurt(flatlined);
+      if (this.sandevistanCooldown > 0) {
+        this.sandevistanCooldown--;
+        this.renderStats();
       }
-      if (flatlined) {
-        this.isDead = true;
+
+      const hpBefore = this.stats.hp;
+      const flatlined = this.npcs.runEnemyTurn(
+        this.world,
+        this.player,
+        this.stats,
+        this.fov,
+        this.traffic,
+        (t, tone) => this.addLog(t, tone),
+        () => this.renderStats(),
+        (attacker) => this.bestiary.recordCombatEncounter(attacker, (t, tone) => this.addLog(t, tone)),
+        fx
+      );
+      if (this.godMode && this.stats.hp < this.stats.maxHp) {
+        this.stats.hp = this.stats.maxHp;
+        this.renderStats();
+      } else {
+        if (this.stats.hp < hpBefore || flatlined) {
+          this.audio.playPlayerHurt(flatlined);
+        }
+        if (
+          fx.hasAdrenalineSurge &&
+          !this.adrenalineUsedTonight &&
+          !flatlined &&
+          this.stats.hp > 0 &&
+          this.stats.hp <= Math.floor(this.stats.maxHp * 0.3)
+        ) {
+          this.adrenalineUsedTonight = true;
+          this.adrenalineActiveTurns = 5;
+          this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + 25);
+          this.syncCyberwareEffects();
+          this.audio.playUseItem(true);
+          this.addLog('ADRENALINE SURGE! +25 HP & +4 ATK for 5 turns!', 'highlight');
+        }
+        if (flatlined) {
+          this.isDead = true;
+        }
       }
     }
 
@@ -622,11 +710,69 @@ export class NeonDystopiaGame {
     this.runEnemyTurn();
   }
 
+  private getCyberFx(): CyberwareEffects {
+    return computeCyberwareEffects(this.cyberware, this.adrenalineActiveTurns);
+  }
+
+  private syncCyberwareEffects(): void {
+    const fx = this.getCyberFx();
+    this.fov.radius = 22 + fx.fovRadiusBonus;
+    const baseMaxHp = PLAYER_ARCHETYPES[this.archetypeId]?.hp ?? 100;
+    recomputePlayerStats(this.stats, this.inventory, fx, baseMaxHp);
+    if (this.playerEntity) {
+      this.fov.compute(this.world, this.player.x, this.player.y, this.effectiveViewZ, this.viewZOffset === 0);
+    }
+    this.renderStats();
+  }
+
+  private handleInstallCyberware(id: CyberwareId): void {
+    const ok = installCyberware(id, this.cyberware, this.stats, (t, tone) => this.addLog(t, tone));
+    if (ok) {
+      this.audio.playPurchase();
+      this.syncCyberwareEffects();
+      this.modals.renderCyberware();
+      this.persistCurrentSave(false);
+    }
+  }
+
+  private handleRemoveCyberware(slot: CyberwareSlot): void {
+    const ok = removeCyberware(slot, this.cyberware, this.stats, (t, tone) => this.addLog(t, tone));
+    if (ok) {
+      this.audio.playUiToggle();
+      this.syncCyberwareEffects();
+      this.modals.renderCyberware();
+      this.persistCurrentSave(false);
+    }
+  }
+
+  private handleActivateSandevistan(): void {
+    const fx = this.getCyberFx();
+    if (!fx.hasSandevistan) {
+      this.addLog('No Micro-Sandevistan installed. Visit Ripperdoc Vance (1F Clinic) → Cyberware Surgery.', 'info');
+      return;
+    }
+    if (this.sandevistanActiveTurns > 0) {
+      this.addLog(`Micro-Sandevistan already active (${this.sandevistanActiveTurns} turns left).`, 'info');
+      return;
+    }
+    if (this.sandevistanCooldown > 0) {
+      this.addLog(`Micro-Sandevistan recharging (${this.sandevistanCooldown} turns remaining).`, 'info');
+      return;
+    }
+    this.sandevistanActiveTurns = SANDEVISTAN_DURATION;
+    this.sandevistanCooldown = SANDEVISTAN_COOLDOWN;
+    this.audio.playUseItem(true);
+    this.addLog(`MICRO-SANDEVISTAN ENGAGED! Enemies frozen for ${SANDEVISTAN_DURATION} turns!`, 'highlight');
+    this.renderStats();
+  }
+
   private handlePodSleep(): void {
     const ok = sleepInPlayerPod(this.world, this.inventory, this.stats, (t, tone) => this.addLog(t, tone));
     if (!ok) return;
     this.defeatedEnemyIds = [];
     this.isDead = false;
+    this.adrenalineUsedTonight = false;
+    this.sandevistanCooldown = 0;
     this.audio.playUseItem(true);
     this.modals.closeStash();
     this.renderStats();
@@ -713,6 +859,7 @@ export class NeonDystopiaGame {
       bestiaryProgress: bestiaryState.progress,
       worldSeed: this.world.seed,
       podStash: this.podStash,
+      cyberware: this.cyberware,
     });
     this.saves.saveGame(snap);
     if (announce) {
@@ -745,6 +892,11 @@ export class NeonDystopiaGame {
     this.stats = { ...slot.stats };
     this.inventory = slot.inventory.map(cloneItem);
     this.podStash = (slot.podStash ?? []).map(cloneItem);
+    this.cyberware = slot.cyberware ? { ...slot.cyberware } : {};
+    this.sandevistanActiveTurns = 0;
+    this.sandevistanCooldown = 0;
+    this.adrenalineActiveTurns = 0;
+    this.adrenalineUsedTonight = false;
     this.contracts.active = { ...slot.activeContract };
     this.fov.enabled = slot.fovEnabled ?? true;
     this.rain.enabled = slot.rainEnabled ?? true;
@@ -759,6 +911,7 @@ export class NeonDystopiaGame {
 
     this.saves.setActiveSaveId(slot.id);
     this.currentDistrict = this.getDistrictAt(p.x, p.y);
+    this.syncCyberwareEffects();
     this.fov.compute(this.world, p.x, p.y, p.z);
     this.renderStats();
     this.renderLevelPanel();
@@ -783,6 +936,11 @@ export class NeonDystopiaGame {
     this.stats = loadout.stats;
     this.inventory = loadout.inventory;
     this.podStash = [];
+    this.cyberware = {};
+    this.sandevistanActiveTurns = 0;
+    this.sandevistanCooldown = 0;
+    this.adrenalineActiveTurns = 0;
+    this.adrenalineUsedTonight = false;
     this.contracts = new ContractSystem(0);
     this.bestiary.reset();
     this.isDead = false;
@@ -821,6 +979,11 @@ export class NeonDystopiaGame {
     this.stats = loadout.stats;
     this.inventory = loadout.inventory;
     this.podStash = [];
+    this.cyberware = {};
+    this.sandevistanActiveTurns = 0;
+    this.sandevistanCooldown = 0;
+    this.adrenalineActiveTurns = 0;
+    this.adrenalineUsedTonight = false;
     this.contracts = new ContractSystem(0);
     this.bestiary.reset();
     this.modals.syncBestiaryButton();
@@ -900,9 +1063,19 @@ export class NeonDystopiaGame {
     const vp = this.renderer.getViewportSize();
     this.rain.update(dt, vp.camX, vp.camY);
     const vz = this.effectiveViewZ;
+    const fx = this.getCyberFx();
     this.syncAmbience();
     this.lighting.compute(this.world, this.elapsedSec, bounds, vz);
-    this.renderer.render(this.world, this.lighting, this.fov, vz, this.hoverTile, this.elapsedSec, this.rain);
+    this.renderer.render(
+      this.world,
+      this.lighting,
+      this.fov,
+      vz,
+      this.hoverTile,
+      this.elapsedSec,
+      this.rain,
+      fx.thermalRange
+    );
 
     if (this.hoverTile) {
       this.mouseviewTimer += dt;
@@ -916,7 +1089,7 @@ export class NeonDystopiaGame {
           this.hoverTile.y,
           vz
         );
-        this.hud.renderMouseview(info);
+        this.hud.renderMouseview(info, fx.gourmetScanner, this.contracts.active);
       }
     }
 
@@ -932,7 +1105,10 @@ export class NeonDystopiaGame {
   }
 
   private renderStats(): void {
-    this.hud.renderStats(this.playerName, this.archetypeId, this.stats, this.inventory);
+    this.hud.renderStats(this.playerName, this.archetypeId, this.stats, this.inventory, this.getCyberFx(), {
+      activeTurns: this.sandevistanActiveTurns,
+      cooldown: this.sandevistanCooldown,
+    });
   }
 
   private syncAmbience(): void {

@@ -2,6 +2,7 @@ import { createItem, ItemTemplateId } from '../data/items';
 import {
   BestiaryProgressRecord,
   ContractSpec,
+  InstalledCyberware,
   Item,
   PlayerArchetype,
   PlayerArchetypeId,
@@ -101,6 +102,7 @@ export interface SaveSnapshotInput {
   bestiaryProgress?: Record<string, BestiaryProgressRecord>;
   worldSeed?: number;
   podStash?: Item[];
+  cyberware?: InstalledCyberware;
 }
 
 export class SaveSystem {
@@ -212,6 +214,7 @@ export class SaveSystem {
       bestiaryProgress: input.bestiaryProgress ?? {},
       worldSeed: input.worldSeed ?? input.world.seed,
       podStash: (input.podStash ?? []).map(cloneItem),
+      cyberware: input.cyberware ? { ...input.cyberware } : {},
     };
   }
 }

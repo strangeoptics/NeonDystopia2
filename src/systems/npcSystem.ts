@@ -1,6 +1,7 @@
 import { spawnCredchip } from '../data/items';
 import { FovSystem } from '../fov';
 import { Entity, Item, LogFn, PlayerStats, WorldData } from '../types';
+import { CyberwareEffects } from './cyberwareSystem';
 import { calculateMeatValue, createMeatItem, CUT_QUALITY_META, getCutQualityForWeapon } from './sashimiSystem';
 import { TrafficSystem } from './trafficSystem';
 
@@ -34,11 +35,12 @@ export class NpcSystem {
     enemy: Entity,
     stats: PlayerStats,
     log: LogFn,
-    equippedWeapon?: Item
+    equippedWeapon?: Item,
+    cyberFx?: CyberwareEffects
   ): string | null {
     const enemyDef = enemy.defense ?? 0;
     const variance = Math.floor(Math.random() * 4) - 1; // -1..+2
-    const isCrit = Math.random() < 0.15;
+    const isCrit = Math.random() < 0.15 + (cyberFx?.critChanceBonus ?? 0);
     let dmg = Math.max(1, stats.attack - enemyDef + variance);
     if (isCrit) dmg = Math.round(dmg * 1.4);
 
@@ -50,8 +52,8 @@ export class NpcSystem {
       if (idx !== -1) world.entities.splice(idx, 1);
 
       if (enemy.meatDrop) {
-        const cutQuality = getCutQualityForWeapon(equippedWeapon);
-        const meatItem = createMeatItem(enemy, cutQuality);
+        const cutQuality = cyberFx?.alwaysCleanCut ? 'clean' : getCutQualityForWeapon(equippedWeapon);
+        const meatItem = createMeatItem(enemy, cutQuality, Boolean(cyberFx?.cleanCutSlowDecay));
         if (meatItem) {
           world.items.push({ x: enemy.x, y: enemy.y, z: enemy.z, item: meatItem });
           const cutLabel = CUT_QUALITY_META[cutQuality].label;
@@ -101,7 +103,8 @@ export class NpcSystem {
     traffic: TrafficSystem,
     log: LogFn,
     onStatsChanged: () => void,
-    onEnemyAttack?: (attacker: Entity) => void
+    onEnemyAttack?: (attacker: Entity) => void,
+    cyberFx?: CyberwareEffects
   ): boolean {
     for (const ent of world.entities) {
       if (!ent.hostile || ent.z !== player.z) continue;
@@ -155,8 +158,15 @@ export class NpcSystem {
       // Adjacent (including diagonally): attack player!
       if (Math.max(Math.abs(player.x - ent.x), Math.abs(player.y - ent.y)) === 1) {
         onEnemyAttack?.(ent);
+        if (cyberFx && cyberFx.dodgeChance > 0 && Math.random() < cyberFx.dodgeChance) {
+          log(`Synaptic Evade! You dodge ${ent.name}'s strike!`, 'info');
+          continue;
+        }
         const variance = Math.floor(Math.random() * 3) - 1;
-        const dmg = Math.max(1, (ent.attack ?? 6) - stats.defense + variance);
+        let dmg = Math.max(1, (ent.attack ?? 6) - stats.defense + variance);
+        if (ent.meatDrop && cyberFx && cyberFx.beastDamageMultiplier < 1) {
+          dmg = Math.max(1, Math.round(dmg * cyberFx.beastDamageMultiplier));
+        }
         stats.hp = Math.max(0, stats.hp - dmg);
         player.hitFlash = 0.22;
         onStatsChanged();

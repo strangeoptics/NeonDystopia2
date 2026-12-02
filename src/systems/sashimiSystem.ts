@@ -1,4 +1,5 @@
 import { CutQuality, Entity, Item, LogFn, WorldItem } from '../types';
+import { CyberwareEffects } from './cyberwareSystem';
 
 export interface FreshnessGrade {
   label: 'Prime' | 'Fresh' | 'Stale' | 'Spoiled';
@@ -39,11 +40,15 @@ export function calculateMeatValue(item: Item): number {
   return Math.max(1, Math.round(item.baseMeatValue * grade.multiplier * cut.multiplier));
 }
 
-export function createMeatItem(creature: Entity, cutQuality: CutQuality): Item | null {
+export function createMeatItem(creature: Entity, cutQuality: CutQuality, cleanCutSlowDecay = false): Item | null {
   if (!creature.meatDrop) return null;
   const spec = creature.meatDrop;
   const cutMeta = CUT_QUALITY_META[cutQuality];
   const baseDecay = 0.25; // ~44 turns Prime (>=80%), ~111 turns Fresh (>=50%), ~178 turns before Spoiled
+  const decayMult =
+    cutQuality === 'clean' && cleanCutSlowDecay
+      ? Math.min(cutMeta.decayMult, CUT_QUALITY_META.seared.decayMult)
+      : cutMeta.decayMult;
 
   return {
     id: `meat-${creature.id}-${nextMeatUid++}`,
@@ -54,34 +59,53 @@ export function createMeatItem(creature: Entity, cutQuality: CutQuality): Item |
     category: 'meat',
     freshness: 100,
     maxFreshness: 100,
-    decayPerTurn: Number((baseDecay * cutMeta.decayMult).toFixed(3)),
+    decayPerTurn: Number((baseDecay * decayMult).toFixed(3)),
     cutQuality,
     baseMeatValue: spec.baseValue,
     meatTier: spec.tier,
   };
 }
 
-export function getBestCoolerInfo(inventory: Item[]): { mult: number; label: string } {
-  let bestMult = 1.0;
-  let bestLabel = 'None';
+export function getBestCoolerInfo(
+  inventory: Item[],
+  cyberFx?: CyberwareEffects
+): { mult: number; label: string } {
+  let itemMult = 1.0;
+  let itemLabel = '';
   for (const item of inventory) {
-    if (item.category === 'cooler' && item.decayMultiplier !== undefined && item.decayMultiplier < bestMult) {
-      bestMult = item.decayMultiplier;
-      const pct = Math.round((1 - bestMult) * 100);
-      bestLabel = `${item.name.includes('Cryo') ? 'Cryo' : 'Cooler'} (-${pct}%)`;
+    if (item.category === 'cooler' && item.decayMultiplier !== undefined && item.decayMultiplier < itemMult) {
+      itemMult = item.decayMultiplier;
+      itemLabel = item.name.includes('Cryo') ? 'Cryo' : 'Cooler';
     }
   }
-  return { mult: bestMult, label: bestLabel };
+
+  const cyberMult = cyberFx?.meatDecayMultiplier ?? 1.0;
+  const combined = Math.max(0.12, Number((itemMult * cyberMult).toFixed(3)));
+  if (combined >= 1.0) return { mult: 1.0, label: 'None' };
+
+  const pct = Math.round((1 - combined) * 100);
+  if (cyberMult < 1 && itemMult < 1) {
+    return { mult: combined, label: `${itemLabel}+Pouch (-${pct}%)` };
+  }
+  if (cyberMult < 1) {
+    return { mult: combined, label: `Cryo-Pouch (-${pct}%)` };
+  }
+  return { mult: combined, label: `${itemLabel} (-${pct}%)` };
 }
 
 /**
  * Decays freshness for all meat items in player inventory and on the ground by 1 turn.
- * Applies the player's best carried cooling gear multiplier to inventory meat.
+ * Applies the player's best carried cooling gear + Internal Cryo-Pouch multiplier to inventory meat.
  * Returns true if any inventory meat item changed freshness (so UI can re-render).
  */
-export function decayMeatTurn(inventory: Item[], worldItems: WorldItem[], log: LogFn): boolean {
+export function decayMeatTurn(
+  inventory: Item[],
+  worldItems: WorldItem[],
+  log: LogFn,
+  cyberFx?: CyberwareEffects
+): boolean {
   let inventoryChanged = false;
-  const cooler = getBestCoolerInfo(inventory);
+  const cooler = getBestCoolerInfo(inventory, cyberFx);
 
   for (const item of inventory) {
     if (item.category !== 'meat' || item.freshness === undefined || item.freshness <= 0) continue;

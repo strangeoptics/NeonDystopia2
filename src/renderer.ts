@@ -373,7 +373,8 @@ export class AsciiRenderer {
     viewZ: number,
     hoverTile: { x: number; y: number } | null,
     timeSec = 0,
-    rain?: RainSystem
+    rain?: RainSystem,
+    thermalRange = 0
   ): void {
     const ctx = this.ctx;
     const totalW = this.viewCols * this.cellW;
@@ -564,6 +565,32 @@ export class AsciiRenderer {
         ctx.fillText(n.glyph, n.px, n.py);
       }
       ctx.restore();
+    }
+
+    // Kiroshi Bio-Thermal v2: pulsing thermal '?' blips for hidden hostiles through walls
+    if (thermalRange > 0) {
+      const player = world.entities.find((e) => e.kind === 'player');
+      if (player && player.z === viewZ) {
+        const pulse = 0.55 + 0.45 * Math.sin(timeSec * 6.0);
+        const rRangeSq = thermalRange * thermalRange;
+        ctx.save();
+        ctx.shadowBlur = 7;
+        ctx.shadowColor = 'rgba(255, 82, 36, 0.85)';
+        ctx.fillStyle = `rgba(255, ${Math.round(92 + pulse * 68)}, 42, ${(0.55 + pulse * 0.4).toFixed(2)})`;
+        for (let i = 0; i < world.entities.length; i++) {
+          const ent = world.entities[i];
+          if (!ent.hostile || ent.z !== viewZ) continue;
+          if (fov.getVisibility(viewZ, ent.x, ent.y) === 2) continue;
+          const dx = ent.x - player.x;
+          const dy = ent.y - player.y;
+          if (dx * dx + dy * dy > rRangeSq) continue;
+          const col = ent.x - this.camX;
+          const row = ent.y - this.camY;
+          if (col < 0 || row < 0 || col >= this.viewCols || row >= this.viewRows) continue;
+          ctx.fillText('?', col * this.cellW + this.cellW * 0.5, row * this.cellH + this.cellH * 0.5 + 0.5);
+        }
+        ctx.restore();
+      }
     }
 
     if (rainEnabled && rain) {

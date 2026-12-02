@@ -717,3 +717,76 @@ body {
   overflow-y: auto;
   margin-bottom: 6px;
 }
+
+.cyber-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 300px;
+  overflow-y: auto;
+  padding-right: 4px;
+  margin-bottom: 6px;
+}
+
+.cyber-slot-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--accent-cyan);
+  margin-top: 4px;
+  border-bottom: 1px solid #485250;
+  padding-bottom: 2px;
+}
+
+.cyber-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid #56605e;
+  background: #262a2a;
+  cursor: pointer;
+}
+
+.cyber-row:hover {
+  border-color: var(--accent-yellow);
+  background: #303636;
+}
+
+.cyber-row.installed {
+  border-color: var(--accent-green);
+  background: #223026;
+}
+
+.cyber-row.locked {
+  opacity: 0.55;
+}
+
+.cyber-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cyber-name {
+  font-size: 12px;
+  font-weight: bold;
+  color: var(--text-main);
+}
+
+.cyber-desc {
+  font-size: 10px;
+  color: var(--text-dim);
+}
+
+.cyber-meta {
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--accent-yellow);
+  text-align: right;
+}
