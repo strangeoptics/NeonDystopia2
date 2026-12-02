@@ -11,6 +11,7 @@ export interface InputCallbacks {
   onPurchaseOffer: (idx: number) => void;
   onToggleSaves: () => void;
   onToggleBestiary: () => void;
+  onToggleIntro: () => void;
   onZPeek: (delta: number) => void;
   onResetZPeek: () => void;
   onRespawn: () => void;
@@ -30,6 +31,7 @@ export interface InputCallbacks {
   isShopOpen: () => boolean;
   isBestiaryOpen: () => boolean;
   isStashOpen: () => boolean;
+  isIntroOpen: () => boolean;
 }
 
 export class InputController {
@@ -75,7 +77,8 @@ export class InputController {
           this.cb.isSavesOpen() ||
           this.cb.isDevOpen() ||
           this.cb.isBestiaryOpen() ||
-          this.cb.isStashOpen()
+          this.cb.isStashOpen() ||
+          this.cb.isIntroOpen()
         )
           return;
         e.preventDefault();
@@ -107,6 +110,14 @@ export class InputController {
         return true;
       }
       return false;
+    }
+
+    if (this.cb.isIntroOpen()) {
+      if (key === 'Escape' || key === 'Enter' || key === ' ' || key === '?') {
+        this.cb.onToggleIntro();
+        return true;
+      }
+      return true;
     }
 
     if (this.cb.isDevOpen()) {
@@ -159,6 +170,10 @@ export class InputController {
     }
     if (key === 'b' || key === 'B') {
       this.cb.onToggleBestiary();
+      return true;
+    }
+    if (key === '?') {
+      this.cb.onToggleIntro();
       return true;
     }
 

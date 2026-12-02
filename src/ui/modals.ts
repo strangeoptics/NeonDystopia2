@@ -47,6 +47,7 @@ export class GameModals {
   public devOpen = false;
   public bestiaryOpen = false;
   public stashOpen = false;
+  public introOpen = false;
 
   private shopModal: HTMLElement;
   private shopList: HTMLElement;
@@ -67,6 +68,7 @@ export class GameModals {
   private stashStoredHead: HTMLElement;
   private stashStoredList: HTMLElement;
   private stashCarriedList: HTMLElement;
+  private introModal: HTMLElement | null;
   private bestiaryBtn: HTMLElement | null;
   private restartBtn: HTMLElement | null;
   private restartConfirmTimer: number | null = null;
@@ -96,6 +98,7 @@ export class GameModals {
     this.stashStoredHead = document.getElementById('stash-stored-head') as HTMLElement;
     this.stashStoredList = document.getElementById('stash-stored-list') as HTMLElement;
     this.stashCarriedList = document.getElementById('stash-carried-list') as HTMLElement;
+    this.introModal = document.getElementById('intro-modal');
     this.bestiaryBtn = document.getElementById('open-bestiary-btn');
     this.restartBtn = document.getElementById('restart-run-btn');
     this.devXInput = document.getElementById('dev-x') as HTMLInputElement;
@@ -113,6 +116,9 @@ export class GameModals {
     document.getElementById('bestiary-close-btn')?.addEventListener('click', () => this.closeBestiary());
     document.getElementById('stash-close-btn')?.addEventListener('click', () => this.closeStash());
     document.getElementById('pod-sleep-btn')?.addEventListener('click', () => this.cb.onPodSleep());
+    document.getElementById('open-intro-btn')?.addEventListener('click', () => this.openIntro());
+    document.getElementById('intro-close-btn')?.addEventListener('click', () => this.closeIntro());
+    document.getElementById('intro-start-btn')?.addEventListener('click', () => this.closeIntro());
     this.bestiaryBtn?.addEventListener('click', () => this.cb.onRequestBestiary());
 
     const tabs = document.querySelectorAll<HTMLButtonElement>('.bestiary-tab');
@@ -130,7 +136,23 @@ export class GameModals {
   }
 
   public get isAnyOpen(): boolean {
-    return this.shopOpen || this.savesOpen || this.devOpen || this.bestiaryOpen || this.stashOpen;
+    return this.shopOpen || this.savesOpen || this.devOpen || this.bestiaryOpen || this.stashOpen || this.introOpen;
+  }
+
+  public openIntro(): void {
+    if (!this.introModal) return;
+    this.closeShop();
+    this.closeSaves();
+    this.closeBestiary();
+    this.closeStash();
+    this.closeDev();
+    this.introOpen = true;
+    this.introModal.classList.remove('hidden');
+  }
+
+  public closeIntro(): void {
+    this.introOpen = false;
+    this.introModal?.classList.add('hidden');
   }
 
   public syncBestiaryButton(): void {

@@ -156,11 +156,11 @@ export class NeonDystopiaGame {
     // Load last active save if present, otherwise initialize default profile
     const activeId = this.saves.getActiveSaveId();
     const existingSave = activeId ? this.saves.getSave(activeId) : this.saves.listSaves()[0];
+    const isFreshStart = !existingSave;
     if (existingSave) {
       this.applySaveSlot(existingSave, true);
     } else {
-      this.addLog('You wake up. The room is depressing, tiny and sterile. You remember ... a capsule hotel.');
-      this.addLog('Press G to pick up, 1-9 to use/equip, P for Saves/Profiles, F9/Ctrl+Shift+D for Dev Panel.', 'info');
+      this.addIntroLogs();
       this.persistCurrentSave(false);
     }
 
@@ -175,6 +175,8 @@ export class NeonDystopiaGame {
         `URL Spawn override: ${urlSpawn.label ? `${urlSpawn.label} ` : ''}(${p.x}, ${p.y}, Z=${p.z}).`,
         'highlight'
       );
+    } else if (isFreshStart) {
+      this.modals.openIntro();
     }
 
     this.handleResize();
@@ -197,11 +199,13 @@ export class NeonDystopiaGame {
         this.modals.closeDev();
         this.modals.closeBestiary();
         this.modals.closeStash();
+        this.modals.closeIntro();
       },
       onCloseShop: () => this.modals.closeShop(),
       onPurchaseOffer: (idx) => this.purchaseOffer(idx),
       onToggleSaves: () => (this.modals.savesOpen ? this.modals.closeSaves() : this.modals.openSaves()),
       onToggleBestiary: () => this.handleToggleBestiary(),
+      onToggleIntro: () => (this.modals.introOpen ? this.modals.closeIntro() : this.modals.openIntro()),
       onZPeek: (delta) => this.adjustViewZPeek(delta),
       onResetZPeek: () => this.resetViewZPeek(),
       onRespawn: () => this.respawnPlayer(),
@@ -253,6 +257,7 @@ export class NeonDystopiaGame {
       isShopOpen: () => this.modals.shopOpen,
       isBestiaryOpen: () => this.modals.bestiaryOpen,
       isStashOpen: () => this.modals.stashOpen,
+      isIntroOpen: () => this.modals.introOpen,
     });
 
     this.renderStats();
@@ -959,11 +964,10 @@ export class NeonDystopiaGame {
     this.modals.closeSaves();
     this.syncAmbience();
     this.audio.playUiToggle();
-    this.addLog('You wake up. The room is depressing, tiny and sterile. You remember ... a capsule hotel.');
-    this.addLog(
-      `Run restarted for "${this.playerName}" (${PLAYER_ARCHETYPES[this.archetypeId].name}) · Sewer Seed #${this.world.seed}.`,
-      'highlight'
+    this.addIntroLogs(
+      `Run restarted for "${this.playerName}" (${PLAYER_ARCHETYPES[this.archetypeId].name}) · Sewer Seed #${this.world.seed}.`
     );
+    this.modals.openIntro();
   }
 
   private startNewRunner(name: string, archetypeId: PlayerArchetypeId): void {
@@ -988,6 +992,7 @@ export class NeonDystopiaGame {
     this.bestiary.reset();
     this.modals.syncBestiaryButton();
     this.isDead = false;
+    this.logs = [];
 
     const p = this.player;
     this.currentDistrict = this.getDistrictAt(p.x, p.y);
@@ -997,7 +1002,25 @@ export class NeonDystopiaGame {
     this.renderLevelPanel();
     this.renderInventory();
     this.modals.closeSaves();
-    this.addLog(`Started new runner "${cleanName}" (${PLAYER_ARCHETYPES[archetypeId].name}).`, 'highlight');
+    this.addIntroLogs(`Started new runner "${cleanName}" (${PLAYER_ARCHETYPES[archetypeId].name}).`);
+    this.modals.openIntro();
+  }
+
+  private addIntroLogs(extraHighlight?: string): void {
+    this.addLog(
+      'You wake up in Pod 1F-05. The room is depressing, tiny and sterile — neon rain hums outside, and checkout is at 08:00.'
+    );
+    this.addLog(
+      'Your credstick is nearly dry. Real meat is extinct in Neon City — only fresh sewer bio-sashimi pays fast Cryptos.'
+    );
+    this.addLog(
+      'NEXT: Grab hotel gear (G, 1-9), take stairs (>/E) down to GF, drop into a street manhole (O) to hunt B2, and sell to Chef Goro.',
+      'highlight'
+    );
+    if (extraHighlight) {
+      this.addLog(extraHighlight, 'highlight');
+    }
+    this.addLog('Press ? anytime for your Wake-Up Briefing · P for Saves · F9/Ctrl+Shift+D for Dev Panel.', 'info');
   }
 
   // --- Dev Panel Actions ---

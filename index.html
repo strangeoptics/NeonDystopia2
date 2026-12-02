@@ -11,6 +11,7 @@
         <section class="panel" id="stats-panel">
           <div class="panel-title-inline">├─STATS─┤</div>
           <div class="panel-title-actions">
+            <button id="open-intro-btn" class="mini-btn" title="Wake-Up Briefing &amp; Objectives (?)">[?:BRIEF]</button>
             <button id="open-bestiary-btn" class="mini-btn" title="Hunter's Bestiary / Bio-Codex (B — buy at Ripperdoc Vance)">[B:CODEX]</button>
             <button id="open-saves-btn" class="mini-btn" title="Profiles &amp; Saves (P)">[P:SAVES]</button>
           </div>
@@ -95,6 +96,49 @@
             </div>
             <div id="new-runner-desc" class="shop-footer shop-footer-left"></div>
           </div>
+        </div>
+
+        <div id="intro-modal" class="panel modal-panel hidden">
+          <div class="shop-header">
+            <span>═ NEON DYSTOPIA // POD 1F-05 :: WAKE-UP BRIEFING ═</span>
+            <button id="intro-close-btn" class="inv-drop">[ESC]</button>
+          </div>
+          <div class="intro-story">
+            <p>
+              You wake up in <b>Pod 1F-05</b>. The room is depressing, tiny, and sterile — humming plastic walls,
+              acid-neon rain drumming against the corridor glass, and a splitting synth-hangover. Checkout is at
+              <b>08:00</b>, your credstick is nearly dry, and Neon City doesn't forgive broke runners.
+            </p>
+            <p>
+              Real meat went extinct decades ago. The only hustle still paying fast Cryptos is the black-market
+              <b>Bio-Sashimi trade</b>: hunting mutated fauna in the flooded sewers (<b>B2</b>) and forgotten
+              bio-reactor trenches (<b>B3–B4</b>) beneath the streets, then hauling fresh cuts to the city's chefs
+              before they spoil. Your neural HUD flickers online — your first contract is already live.
+            </p>
+          </div>
+          <div class="saves-subhead">── NEXT STEPS // FIELD OBJECTIVES ──</div>
+          <div class="intro-steps">
+            <div class="intro-step">
+              <span class="intro-step-num">1. GEAR UP (1F)</span>
+              <span>Grab the Credchip (<code>$</code>) &amp; gear in the hotel (<b>G</b> pick up, <b>1-9</b> equip). Use your pod stash (<code>▣</code>) to store weapons and sleep to heal.</span>
+            </div>
+            <div class="intro-step">
+              <span class="intro-step-num">2. HIT THE STREETS (GF)</span>
+              <span>Take the hotel stairs (<b>&gt;</b> / <b>E</b>) down to Ground Floor, or cross the east skybridge to <b>Ripperdoc Vance</b> for blades, cryo-coolers &amp; cyberware.</span>
+            </div>
+            <div class="intro-step">
+              <span class="intro-step-num">3. DIVE THE SEWERS (B2–B4)</span>
+              <span>Find a cast-iron <b>manhole (<code>O</code>)</b> in the alleys (nearest: <b>West Service Alley</b>, just west of the hotel) and descend (<b>&gt;</b> / <b>E</b>) to hunt mutants for meat.</span>
+            </div>
+            <div class="intro-step">
+              <span class="intro-step-num">4. DELIVER &amp; CLIMB</span>
+              <span>Sell fresh cuts to <b>Chef Goro's Gutter-Cart</b> (south on Neon Ave) before they spoil. Complete contracts to earn Cryptos &amp; Rep and unlock elite kitchens.</span>
+            </div>
+          </div>
+          <div class="intro-actions">
+            <button id="intro-start-btn" class="dev-btn dev-btn-accent">[WAKE UP &amp; JACK IN :: ENTER / ESC]</button>
+          </div>
+          <div class="shop-footer">Move: WASD / Arrows / Numpad  |  Pickup: G  |  Stairs: &lt;/&gt;/E  |  Briefing: ?</div>
         </div>
 
         <div id="dev-modal" class="panel modal-panel hidden">

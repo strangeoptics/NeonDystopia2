@@ -786,6 +786,68 @@ body {
   gap: 3px 8px;
 }
 
+/* ─── Wake-Up Briefing / Intro Modal ─────────────────────────────────────── */
+
+#intro-modal {
+  width: min(640px, 94%);
+  max-height: 88%;
+  overflow-y: auto;
+  z-index: 35;
+}
+
+.intro-story {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+  color: var(--text-main);
+  line-height: 1.45;
+}
+
+.intro-story p {
+  margin: 0;
+}
+
+.intro-story b {
+  color: var(--accent-yellow);
+  font-weight: bold;
+}
+
+.intro-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0 10px 0;
+  line-height: 1.4;
+}
+
+.intro-step {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 6px;
+  border-left: 2px solid var(--accent-cyan);
+  background-color: #070d0f;
+  color: var(--text-dim);
+}
+
+.intro-step b,
+.intro-step code {
+  color: var(--text-main);
+  font-family: var(--font-mono);
+}
+
+.intro-step-num {
+  color: var(--accent-yellow);
+  font-weight: bold;
+}
+
+.intro-actions {
+  display: flex;
+  justify-content: center;
+  margin: 8px 0 4px 0;
+}
+
 /* ─── Terminal Scrollbars ────────────────────────────────────────────────── */
 
 ::-webkit-scrollbar {
