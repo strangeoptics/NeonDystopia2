@@ -1,5 +1,12 @@
 import { CellInspection } from '../renderer';
-import { CyberwareEffects, MAX_HUMANITY } from '../systems/cyberwareSystem';
+import {
+  CyberwareEffects,
+  glitchBorderText,
+  glitchItemName,
+  glitchStatValue,
+  HumanityState,
+  MAX_HUMANITY,
+} from '../systems/cyberwareSystem';
 import { getHunterRank } from '../systems/restaurantSystem';
 import { calculateMeatValue, CUT_QUALITY_META, getBestCoolerInfo, getFreshnessGrade } from '../systems/sashimiSystem';
 import { PLAYER_ARCHETYPES } from '../systems/saveSystem';
@@ -29,6 +36,7 @@ function renderAsciiBar(current: number, max: number, width = 10): string {
 
 export class HudView {
   private statsPanel: HTMLElement | null;
+  private inventoryPanel: HTMLElement | null;
   private logPanel: HTMLElement | null;
   private statsBody: HTMLElement;
   private levelBody: HTMLElement | null;
@@ -38,9 +46,12 @@ export class HudView {
   private mouseviewEl: HTMLElement;
   private audioBtn: HTMLElement | null;
   private lastMouseviewHtml = '';
+  private activeGlitch: { el: HTMLElement; original: string; remaining: number } | null = null;
+  private glitchCooldown = 2.5;
 
   constructor() {
     this.statsPanel = document.getElementById('stats-panel');
+    this.inventoryPanel = document.getElementById('inventory-panel');
     this.logPanel = document.getElementById('log-panel');
     this.statsBody = document.getElementById('stats-body') as HTMLElement;
     this.levelBody = document.getElementById('level-body');
@@ -49,6 +60,93 @@ export class HudView {
     this.logEl = document.getElementById('log-messages') as HTMLElement;
     this.mouseviewEl = document.getElementById('mouseview-content') as HTMLElement;
     this.audioBtn = document.getElementById('toggle-audio-btn');
+  }
+
+  private restoreActiveGlitch(): void {
+    if (!this.activeGlitch) return;
+    const { el, original } = this.activeGlitch;
+    if (el.isConnected) {
+      el.textContent = original;
+      el.classList.remove('hud-glitch-pulse');
+    }
+    this.activeGlitch = null;
+  }
+
+  /**
+   * Drives subtle, short-lived HUD micro-flickers (HP/HUM readout jumps,
+   * corrupted panel borders/separators, and paranoid inventory item names)
+   * in Edgerunner and Cyberpsycho states. Suppressed while Neuro-Blocker is active.
+   */
+  public updateHudGlitches(dt: number, state: HumanityState, neuroBlockerActive: boolean): void {
+    if (state === 'stable' || neuroBlockerActive) {
+      this.restoreActiveGlitch();
+      return;
+    }
+
+    if (this.activeGlitch) {
+      this.activeGlitch.remaining -= dt;
+      if (this.activeGlitch.remaining <= 0) {
+        this.restoreActiveGlitch();
+      }
+      return;
+    }
+
+    this.glitchCooldown -= dt;
+    if (this.glitchCooldown > 0) return;
+
+    const isPsycho = state === 'cyberpsycho';
+    this.glitchCooldown = isPsycho ? 2.4 + Math.random() * 2.8 : 5.2 + Math.random() * 4.5;
+    const duration = isPsycho ? 0.16 + Math.random() * 0.08 : 0.13 + Math.random() * 0.05;
+
+    const roll = Math.random();
+    let targetEl: HTMLElement | null = null;
+    let glitchedText: string | null = null;
+
+    if (roll < (isPsycho ? 0.36 : 0.3)) {
+      // 1. Stat readout micro-flicker (HP or HUM)
+      const hpEl = this.statsBody.querySelector<HTMLElement>('.stat-hp-val');
+      const humEl = this.statsBody.querySelector<HTMLElement>('.stat-hum-val');
+      const pickHum = humEl && (!hpEl || Math.random() < 0.55);
+      targetEl = pickHum ? humEl : hpEl;
+      if (targetEl) {
+        glitchedText = glitchStatValue(pickHum ? 'hum' : 'hp', state);
+      }
+    } else if (roll < (isPsycho ? 0.72 : 0.55)) {
+      // 2. Inventory paranoia (briefly distorts a random carried item name)
+      const itemNames = Array.from(this.inventoryBody.querySelectorAll<HTMLElement>('.inv-name'));
+      if (itemNames.length > 0) {
+        targetEl = itemNames[Math.floor(Math.random() * itemNames.length)] ?? null;
+        if (targetEl && targetEl.textContent) {
+          glitchedText = glitchItemName(targetEl.textContent, state);
+        }
+      }
+    }
+
+    if (!targetEl || !glitchedText) {
+      // 3. Corrupted panel titles / separator lines
+      const borderCandidates: HTMLElement[] = [];
+      const sep = this.statsBody.querySelector<HTMLElement>('.stat-sep');
+      if (sep) borderCandidates.push(sep);
+      const statsTitle = this.statsPanel?.querySelector<HTMLElement>('.panel-title-inline');
+      if (statsTitle) borderCandidates.push(statsTitle);
+      if (this.inventoryTitle) borderCandidates.push(this.inventoryTitle);
+      const logTitle = this.logPanel?.querySelector<HTMLElement>('.panel-title-inline');
+      if (logTitle) borderCandidates.push(logTitle);
+
+      if (borderCandidates.length > 0) {
+        targetEl = borderCandidates[Math.floor(Math.random() * borderCandidates.length)] ?? null;
+        if (targetEl && targetEl.textContent) {
+          glitchedText = glitchBorderText(targetEl.textContent, state);
+        }
+      }
+    }
+
+    if (targetEl && glitchedText && targetEl.textContent !== null && glitchedText !== targetEl.textContent) {
+      const original = targetEl.textContent;
+      targetEl.textContent = glitchedText;
+      targetEl.classList.add('hud-glitch-pulse');
+      this.activeGlitch = { el: targetEl, original, remaining: duration };
+    }
   }
 
   public renderStats(
@@ -60,11 +158,14 @@ export class HudView {
     sandevistanState?: { activeTurns: number; cooldown: number },
     neuroBlockerTurns = 0
   ): void {
+    this.restoreActiveGlitch();
     const glitchActive = Boolean(cyberFx && !cyberFx.neuroBlockerActive);
     const isEdgeGlitch = glitchActive && cyberFx?.humanityState === 'edgerunner';
     const isPsychoGlitch = glitchActive && cyberFx?.humanityState === 'cyberpsycho';
     this.statsPanel?.classList.toggle('hud-edgerunner', isEdgeGlitch);
     this.statsPanel?.classList.toggle('hud-cyberpsycho', isPsychoGlitch);
+    this.inventoryPanel?.classList.toggle('hud-edgerunner', isEdgeGlitch);
+    this.inventoryPanel?.classList.toggle('hud-cyberpsycho', isPsychoGlitch);
     this.logPanel?.classList.toggle('hud-edgerunner', isEdgeGlitch);
     this.logPanel?.classList.toggle('hud-cyberpsycho', isPsychoGlitch);
 
@@ -96,7 +197,7 @@ export class HudView {
             ? 'EDG'
             : 'OK ';
       const hBar = renderAsciiBar(cyberFx.humanity, MAX_HUMANITY, 10);
-      humanityLine = `\n<span style="color:#7a8a86">HUM</span> <span style="color:${hColor}">[${hBar}]</span> ${String(cyberFx.humanity).padStart(3)} <span class="hum-tag" style="color:${hColor}">${hTag}</span>`;
+      humanityLine = `\n<span style="color:#7a8a86">HUM</span> <span style="color:${hColor}">[${hBar}]</span> <span class="stat-hum-val">${String(cyberFx.humanity).padStart(3)}</span> <span class="hum-tag" style="color:${hColor}">${hTag}</span>`;
     }
 
     let sandyLine = '';
@@ -116,7 +217,7 @@ export class HudView {
 
     this.statsBody.innerHTML =
       `<span style="color:#f0d848;font-weight:bold">${escapeHtml(playerName.toUpperCase())}</span> <span style="color:#7a8a86">[${escapeHtml(archName)}]</span>\n` +
-      `<span style="color:#7a8a86">HP </span> <span style="color:${hpColor}">[${hpBar}]</span> <span style="color:${hpColor}">${hpNums}</span>` +
+      `<span style="color:#7a8a86">HP </span> <span style="color:${hpColor}">[${hpBar}]</span> <span class="stat-hp-val" style="color:${hpColor}">${hpNums}</span>` +
       `${humanityLine}\n` +
       `<span class="stat-sep">──────────────────────────────</span>\n` +
       `<span style="color:#7a8a86">ATK</span> ${atkStr}  <span style="color:#7a8a86">DEF</span> ${defStr}  <span style="color:#f0d848">₵ ${crStr}</span>\n` +
@@ -156,6 +257,7 @@ export class HudView {
     onUseSlot: (idx: number) => void,
     onDropSlot: (idx: number) => void
   ): void {
+    this.restoreActiveGlitch();
     if (this.inventoryTitle) {
       this.inventoryTitle.textContent = `├─INVENTORY (${inventory.length}/9)─┤`;
     }

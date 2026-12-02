@@ -5,7 +5,10 @@ import { spawnNpc } from '../src/data/npcs';
 import {
   computeCyberwareEffects,
   getAmbientGlitchWhisper,
+  glitchBorderText,
+  glitchItemName,
   glitchLogText,
+  glitchStatValue,
   installCyberware,
   MAX_HUMANITY,
   NEURO_BLOCKER_DURATION,
@@ -218,5 +221,28 @@ describe('Phase 4 — Cyberware & Ripperdoc Surgery', () => {
     // Neuro-Blocker suppresses both log glitches and whispers
     expect(glitchLogText(sample, 'cyberpsycho', true, () => 0)).toBe(sample);
     expect(getAmbientGlitchWhisper('cyberpsycho', true, () => 0)).toBeNull();
+  });
+
+  it('generates HUD micro-flickers for stats, borders, and paranoid inventory names only outside stable state', () => {
+    // Stable produces no HUD glitches
+    expect(glitchStatValue('hp', 'stable', () => 0)).toBeNull();
+    expect(glitchStatValue('hum', 'stable', () => 0)).toBeNull();
+    expect(glitchBorderText('├─STATS─┤', 'stable', () => 0)).toBe('├─STATS─┤');
+    expect(glitchItemName('Monowire Blade', 'stable', () => 0)).toBe('Monowire Blade');
+
+    // HP & HUM stat micro-flickers
+    expect(glitchStatValue('hp', 'edgerunner', () => 0)).toBe('ERR/ERR');
+    expect(glitchStatValue('hum', 'cyberpsycho', () => 0)).toBe('ERR');
+
+    // Corrupted border/title keeps exact length and swaps glyphs
+    const title = '├─STATS─┤';
+    const glitchedTitle = glitchBorderText(title, 'cyberpsycho', () => 0.1);
+    expect(glitchedTitle.length).toBe(title.length);
+    expect(glitchedTitle).not.toBe(title);
+
+    // Inventory paranoia returns curated variant in cyberpsycho and corrupted text in edgerunner
+    expect(glitchItemName('Monowire Blade', 'cyberpsycho', () => 0.1)).toBe('M0N0//SCALPEL');
+    const edgeItem = glitchItemName('Monowire Blade', 'edgerunner', () => 0.1);
+    expect(edgeItem).not.toBe('Monowire Blade');
   });
 });

@@ -308,3 +308,83 @@ export function getAmbientGlitchWhisper(
   const pool = state === 'cyberpsycho' ? CYBERPSYCHO_WHISPERS : EDGERUNNER_WHISPERS;
   return pool[Math.floor(rng() * pool.length)] ?? null;
 }
+
+const BORDER_GLITCH_CHARS = ['▓', '╳', '≠', '▒'];
+const HP_GLITCH_VALUES = ['ERR/ERR', '999/999', '---/---', '000/ERR'];
+const HUM_GLITCH_VALUES = ['ERR', '---', '999', '0x0', 'NaN'];
+
+const PARANOID_ITEM_MAP: Array<{ pattern: RegExp; variants: string[] }> = [
+  { pattern: /blade|katana|scalpel/i, variants: ['M0N0//SCALPEL', 'WETWORK//EDGE', 'CARVE//0x1'] },
+  { pattern: /baton|wrench/i, variants: ['BLUNT//TRAUMA', 'BONE//CRACK'] },
+  { pattern: /neuro-blocker/i, variants: ['QUIET//DOSE', 'SILENCE//AMP'] },
+  { pattern: /stim|injector|vial/i, variants: ['SYNTH//VENOM', 'PULSE//SPIKE'] },
+  { pattern: /cooler|cryo/i, variants: ['MORGUE//BOX', 'COLD//MEAT'] },
+  { pattern: /keycard|shard/i, variants: ['CAGE//KEY', 'DATA//BLEED'] },
+  { pattern: /cutlet|fillet|sashimi|loin|mantle|roe|jelly/i, variants: ['RAW//FLESH', 'PULSE//MEAT', 'WET//CIRCUIT'] },
+];
+
+/**
+ * Returns a brief corrupted stat readout for HP or HUM micro-flickers.
+ */
+export function glitchStatValue(
+  kind: 'hp' | 'hum',
+  state: HumanityState,
+  rng: () => number = Math.random
+): string | null {
+  if (state === 'stable') return null;
+  const pool = kind === 'hp' ? HP_GLITCH_VALUES : HUM_GLITCH_VALUES;
+  return pool[Math.floor(rng() * pool.length)] ?? pool[0];
+}
+
+/**
+ * Corrupts a few characters of a HUD border, separator, or panel title
+ * with block/glitch glyphs while preserving exact string length.
+ */
+export function glitchBorderText(
+  text: string,
+  state: HumanityState,
+  rng: () => number = Math.random
+): string {
+  if (state === 'stable' || text.length === 0) return text;
+  const swaps = state === 'cyberpsycho' ? Math.min(text.length, 2 + Math.floor(rng() * 3)) : Math.min(text.length, 1 + Math.floor(rng() * 2));
+  const chars = text.split('');
+  for (let i = 0; i < swaps; i++) {
+    const idx = Math.floor(rng() * chars.length);
+    chars[idx] = BORDER_GLITCH_CHARS[Math.floor(rng() * BORDER_GLITCH_CHARS.length)] ?? '▓';
+  }
+  return chars.join('');
+}
+
+/**
+ * Generates a brief paranoid/corrupted display variant of an inventory item name.
+ */
+export function glitchItemName(
+  name: string,
+  state: HumanityState,
+  rng: () => number = Math.random
+): string {
+  if (state === 'stable' || name.length === 0) return name;
+
+  if (state === 'cyberpsycho' && rng() < 0.55) {
+    for (const entry of PARANOID_ITEM_MAP) {
+      if (entry.pattern.test(name)) {
+        return entry.variants[Math.floor(rng() * entry.variants.length)] ?? entry.variants[0];
+      }
+    }
+  }
+
+  const chars = name.toUpperCase().split('');
+  const swaps = state === 'cyberpsycho' ? 3 : 2;
+  for (let s = 0; s < swaps; s++) {
+    const idx = Math.floor(rng() * chars.length);
+    const ch = chars[idx];
+    if (ch === ' ') {
+      chars[idx] = '//';
+    } else if (GLITCH_CHAR_MAP[ch.toLowerCase()]) {
+      chars[idx] = GLITCH_CHAR_MAP[ch.toLowerCase()];
+    } else {
+      chars[idx] = BORDER_GLITCH_CHARS[Math.floor(rng() * BORDER_GLITCH_CHARS.length)] ?? '▓';
+    }
+  }
+  return chars.join('');
+}

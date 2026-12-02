@@ -906,6 +906,11 @@ body {
   animation: hud-psycho-flicker 6s infinite;
 }
 
+.hud-glitch-pulse {
+  color: #ff6868 !important;
+  text-shadow: -1.5px 0 rgba(92, 225, 230, 0.85), 1.5px 0 rgba(255, 94, 94, 0.85);
+}
+
 /* ─── Terminal Scrollbars ────────────────────────────────────────────────── */
 
 ::-webkit-scrollbar {

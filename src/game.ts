@@ -1121,6 +1121,7 @@ export class NeonDystopiaGame {
     this.rain.update(dt, vp.camX, vp.camY);
     const vz = this.effectiveViewZ;
     const fx = this.getCyberFx();
+    this.hud.updateHudGlitches(dt, fx.humanityState, fx.neuroBlockerActive);
     this.syncAmbience();
     this.lighting.compute(this.world, this.elapsedSec, bounds, vz);
     this.renderer.render(
