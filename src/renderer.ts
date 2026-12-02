@@ -1,7 +1,9 @@
 import { FovSystem, Visibility } from './fov';
 import { LightingSystem, shadeColor, ViewportBounds } from './lighting';
 import { RainSystem } from './rain';
-import { Entity, RGB, Tile, Vehicle, WorldData, WorldItem } from './types';
+import { isSteamVentActive, isSteamVentWarning } from './systems/hazardSystem';
+import { traceLineOfFire } from './systems/tacticalSystem';
+import { CombatVfx, Entity, PlayerStatusState, RGB, TargetingState, Tile, Vehicle, WorldData, WorldItem } from './types';
 import { findSurfaceZ, GROUND_Z } from './world/tiles';
 
 const LUT_LEN = 10;
@@ -375,7 +377,11 @@ export class AsciiRenderer {
     timeSec = 0,
     rain?: RainSystem,
     thermalRange = 0,
-    cyberpsychoGlitch = false
+    cyberpsychoGlitch = false,
+    targeting?: TargetingState | null,
+    vfxList?: CombatVfx[],
+    turnCount = 0,
+    playerStatuses?: PlayerStatusState
   ): void {
     const ctx = this.ctx;
     const totalW = this.viewCols * this.cellW;
@@ -507,6 +513,38 @@ export class AsciiRenderer {
             ctx.fillRect(col * this.cellW, row * this.cellH, this.cellW, this.cellH);
             ctx.fillStyle = '#ffffff';
           } else {
+            // Subtle status tint on player '@' when afflicted by Acid, Shock, or Rad/Burn
+            if (isPlayer && playerStatuses && depthDelta === 0) {
+              if (playerStatuses.shockTurns > 0) {
+                const spark = Math.floor(timeSec * 12) % 2 === 0 ? 0.36 : 0.16;
+                ctx.fillStyle = `rgba(92, 225, 255, ${spark})`;
+                ctx.fillRect(col * this.cellW, row * this.cellH, this.cellW, this.cellH);
+              } else if (playerStatuses.burnTurns > 0) {
+                ctx.fillStyle = 'rgba(255, 102, 48, 0.3)';
+                ctx.fillRect(col * this.cellW, row * this.cellH, this.cellW, this.cellH);
+              } else if (playerStatuses.acidTurns > 0) {
+                ctx.fillStyle = 'rgba(100, 232, 76, 0.28)';
+                ctx.fillRect(col * this.cellW, row * this.cellH, this.cellW, this.cellH);
+              }
+            }
+            // Subtle tactical status overlay on affected hostiles
+            if (ent.hostile && depthDelta === 0) {
+              if ((ent.frozenTurns ?? 0) > 0) {
+                ctx.fillStyle = 'rgba(85, 225, 255, 0.34)';
+                ctx.fillRect(col * this.cellW, row * this.cellH, this.cellW, this.cellH);
+              } else if ((ent.stunnedTurns ?? 0) > 0) {
+                const spark = Math.floor(timeSec * 12) % 2 === 0 ? 0.36 : 0.16;
+                ctx.fillStyle = `rgba(92, 195, 255, ${spark})`;
+                ctx.fillRect(col * this.cellW, row * this.cellH, this.cellW, this.cellH);
+              } else if ((ent.blindedTurns ?? 0) > 0) {
+                const strobe = Math.floor(timeSec * 8) % 2 === 0 ? 0.34 : 0.14;
+                ctx.fillStyle = `rgba(255, 242, 130, ${strobe})`;
+                ctx.fillRect(col * this.cellW, row * this.cellH, this.cellW, this.cellH);
+              } else if ((ent.nettedTurns ?? 0) > 0) {
+                ctx.fillStyle = 'rgba(240, 175, 72, 0.28)';
+                ctx.fillRect(col * this.cellW, row * this.cellH, this.cellW, this.cellH);
+              }
+            }
             if (applyRgbSplit) {
               ctx.fillStyle = 'rgba(255, 58, 78, 0.72)';
               ctx.fillText(ent.glyph, px - rgbSplitOffset, py);
@@ -578,6 +616,45 @@ export class AsciiRenderer {
           continue;
         }
 
+        // Animated underground environmental hazards (acid puddles, electrified runoff, pulsing steam vents)
+        if (depthDelta === 0) {
+          if (tile.kind === 'hazard_acid') {
+            const bubble = Math.sin(timeSec * 3.8 + x * 0.9 + y * 1.3) > 0.35;
+            ctx.fillStyle = bubble ? 'rgb(145, 255, 88)' : 'rgb(102, 232, 62)';
+            ctx.fillText(bubble ? '≈' : '~', px, py);
+            continue;
+          }
+          if (tile.kind === 'hazard_shock') {
+            const spark = Math.sin(timeSec * 14.0 + x * 2.1 + y * 1.7) > 0.72;
+            if (spark) {
+              ctx.fillStyle = 'rgba(130, 238, 255, 0.28)';
+              ctx.fillRect(col * this.cellW, row * this.cellH, this.cellW, this.cellH);
+              neonCount = this.enqueueNeon(neonCount, '*', px, py, 'rgb(185, 248, 255)', 7);
+            } else {
+              ctx.fillStyle = 'rgb(88, 215, 255)';
+              ctx.fillText('~', px, py);
+            }
+            continue;
+          }
+          if (tile.kind === 'hazard_steam') {
+            if (isSteamVentActive(turnCount)) {
+              ctx.fillStyle = 'rgba(255, 118, 42, 0.42)';
+              ctx.fillRect(col * this.cellW, row * this.cellH, this.cellW, this.cellH);
+              neonCount = this.enqueueNeon(neonCount, '▒', px, py, 'rgb(255, 215, 155)', 9);
+            } else if (isSteamVentWarning(turnCount)) {
+              const pulse = Math.floor(timeSec * 6) % 2 === 0;
+              ctx.fillStyle = pulse ? 'rgba(255, 165, 65, 0.24)' : 'rgba(255, 165, 65, 0.1)';
+              ctx.fillRect(col * this.cellW, row * this.cellH, this.cellW, this.cellH);
+              ctx.fillStyle = pulse ? 'rgb(255, 195, 92)' : 'rgb(225, 145, 72)';
+              ctx.fillText('^', px, py);
+            } else {
+              ctx.fillStyle = shadeColor({ r: 145, g: 138, b: 132 }, lr, lg, lb, depthDelta, false);
+              ctx.fillText('^', px, py);
+            }
+            continue;
+          }
+        }
+
         ctx.fillStyle = shadeColor(tile.fg, lr, lg, lb, depthDelta, selfEmissive);
         ctx.fillText(tile.glyph, px, py);
       }
@@ -630,7 +707,13 @@ export class AsciiRenderer {
       this.renderRain(world, lighting, viewZ, rain);
     }
 
-    if (hoverTile) {
+    if (vfxList && vfxList.length > 0) {
+      this.renderCombatVfx(vfxList, viewZ);
+    }
+
+    if (targeting) {
+      this.renderTargetingOverlay(world, viewZ, targeting, timeSec);
+    } else if (hoverTile) {
       const hCol = hoverTile.x - this.camX;
       const hRow = hoverTile.y - this.camY;
       if (hCol >= 0 && hRow >= 0 && hCol < this.viewCols && hRow < this.viewRows) {
@@ -639,6 +722,117 @@ export class AsciiRenderer {
         ctx.strokeRect(hCol * this.cellW + 0.5, hRow * this.cellH + 0.5, this.cellW - 1, this.cellH - 1);
       }
     }
+  }
+
+  private renderTargetingOverlay(
+    world: WorldData,
+    viewZ: number,
+    targeting: TargetingState,
+    timeSec: number
+  ): void {
+    const player = world.entities.find((e) => e.kind === 'player');
+    if (!player || player.z !== viewZ) return;
+
+    const ctx = this.ctx;
+    const dist = Math.hypot(targeting.targetX - player.x, targeting.targetY - player.y);
+    const inRange = dist <= targeting.range + 0.35;
+    const lof = traceLineOfFire(world, viewZ, player.x, player.y, targeting.targetX, targeting.targetY);
+    const valid = inRange && !lof.blocked;
+
+    ctx.save();
+
+    // 1. Line-of-fire trajectory dots
+    for (let i = 0; i < lof.cells.length; i++) {
+      const cell = lof.cells[i];
+      const col = cell.x - this.camX;
+      const row = cell.y - this.camY;
+      if (col < 0 || row < 0 || col >= this.viewCols || row >= this.viewRows) continue;
+      const cellDist = Math.hypot(cell.x - player.x, cell.y - player.y);
+      const cellOk = cellDist <= targeting.range + 0.35 && !lof.blocked;
+      ctx.fillStyle = cellOk ? 'rgba(92, 235, 255, 0.22)' : 'rgba(255, 78, 78, 0.25)';
+      ctx.fillRect(col * this.cellW + 2, row * this.cellH + 2, this.cellW - 4, this.cellH - 4);
+    }
+
+    // 2. AoE blast preview for tactical throwables (EMP / Flashbang / Cryo)
+    if (targeting.aoeRadius > 0) {
+      const r = targeting.aoeRadius;
+      const fill = valid ? 'rgba(92, 225, 255, 0.16)' : 'rgba(255, 72, 72, 0.16)';
+      const stroke = valid ? 'rgba(92, 225, 255, 0.45)' : 'rgba(255, 72, 72, 0.45)';
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1;
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.hypot(dx, dy) > r + 0.35) continue;
+          const wx = targeting.targetX + dx;
+          const wy = targeting.targetY + dy;
+          const col = wx - this.camX;
+          const row = wy - this.camY;
+          if (col < 0 || row < 0 || col >= this.viewCols || row >= this.viewRows) continue;
+          ctx.fillRect(col * this.cellW, row * this.cellH, this.cellW, this.cellH);
+        }
+      }
+    }
+
+    // 3. Pulsing reticle crosshair on target tile
+    const tCol = targeting.targetX - this.camX;
+    const tRow = targeting.targetY - this.camY;
+    if (tCol >= 0 && tRow >= 0 && tCol < this.viewCols && tRow < this.viewRows) {
+      const pulse = 0.65 + 0.35 * Math.sin(timeSec * 10);
+      const rx = tCol * this.cellW;
+      const ry = tRow * this.cellH;
+      ctx.strokeStyle = valid
+        ? `rgba(100, 245, 255, ${pulse.toFixed(2)})`
+        : `rgba(255, 78, 78, ${pulse.toFixed(2)})`;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(rx + 1, ry + 1, this.cellW - 2, this.cellH - 2);
+    }
+
+    ctx.restore();
+  }
+
+  private renderCombatVfx(vfxList: CombatVfx[], viewZ: number): void {
+    const ctx = this.ctx;
+    ctx.save();
+
+    for (let i = 0; i < vfxList.length; i++) {
+      const vfx = vfxList[i];
+      if (vfx.z !== viewZ || vfx.life <= 0) continue;
+      const t = Math.max(0, Math.min(1, vfx.life / vfx.maxLife));
+      const { r, g, b } = vfx.color;
+
+      if (vfx.kind === 'beam') {
+        const x0 = (vfx.x0 - this.camX + 0.5) * this.cellW;
+        const y0 = (vfx.y0 - this.camY + 0.5) * this.cellH;
+        const x1 = (vfx.x1 - this.camX + 0.5) * this.cellW;
+        const y1 = (vfx.y1 - this.camY + 0.5) * this.cellH;
+        ctx.shadowBlur = 10;
+        ctx.shadowColor = `rgb(${r}, ${g}, ${b})`;
+        ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${(t * 0.95).toFixed(2)})`;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.stroke();
+      } else if (vfx.kind === 'blast') {
+        const cx = (vfx.x1 - this.camX + 0.5) * this.cellW;
+        const cy = (vfx.y1 - this.camY + 0.5) * this.cellH;
+        const progress = 1 - t;
+        const maxPx = (vfx.radius + 0.6) * Math.max(this.cellW, this.cellH);
+        const rad = Math.max(4, progress * maxPx);
+        ctx.shadowBlur = 14;
+        ctx.shadowColor = `rgb(${r}, ${g}, ${b})`;
+        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${(t * 0.25).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${(t * 0.9).toFixed(2)})`;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+    }
+
+    ctx.restore();
   }
 
   private renderRain(

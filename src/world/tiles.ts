@@ -302,6 +302,50 @@ export function hvacTile(name = 'HVAC Unit', desc = 'Rattling ventilation unit v
   return makeTile('hvac', '#', C_WALL, false, true, name, desc, false);
 }
 
+export function acidPoolTile(): Tile {
+  return makeTile(
+    'hazard_acid',
+    '≈',
+    { r: 120, g: 255, b: 68 },
+    true,
+    false,
+    'Acid Puddle',
+    'Hissing pool of corrosive industrial runoff. Burns anyone stepping through (reduced by Bio-Mesh/Aegis/Biotoxin Scrubber).',
+    true,
+    { r: 16, g: 38, b: 14 }
+  );
+}
+
+export function electrifiedWaterTile(): Tile {
+  return makeTile(
+    'hazard_shock',
+    '~',
+    { r: 95, g: 225, b: 255 },
+    true,
+    false,
+    'Electrified Runoff',
+    'Shallow sewer water crackling with live voltage from a severed power cable. Shocks organics & stuns cyber-hostiles.',
+    true,
+    { r: 14, g: 26, b: 48 }
+  );
+}
+
+export function steamVentTile(isPlasma = false): Tile {
+  return makeTile(
+    'hazard_steam',
+    '^',
+    { r: 225, g: 165, b: 110 },
+    true,
+    false,
+    isPlasma ? 'Ruptured Plasma-Steam Pipe' : 'Leaking Steam Pipe',
+    isPlasma
+      ? 'Fractured B4 reactor conduit venting superheated plasma-steam every 3 turns. Time your crossing!'
+      : 'Ruptured high-pressure sewer steam grate erupting every 3 turns. Time your crossing or lure foes onto it!',
+    true,
+    { r: 34, g: 22, b: 18 }
+  );
+}
+
 export function setTile(tiles: Tile[][][], z: number, x: number, y: number, tile: Tile): void {
   if (z >= 0 && z < tiles.length && y >= 0 && y < tiles[z].length && x >= 0 && x < tiles[z][y].length) {
     tiles[z][y][x] = tile;

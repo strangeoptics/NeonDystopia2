@@ -40,15 +40,21 @@ export function calculateMeatValue(item: Item): number {
   return Math.max(1, Math.round(item.baseMeatValue * grade.multiplier * cut.multiplier));
 }
 
-export function createMeatItem(creature: Entity, cutQuality: CutQuality, cleanCutSlowDecay = false): Item | null {
+export function createMeatItem(
+  creature: Entity,
+  cutQuality: CutQuality,
+  cleanCutSlowDecay = false,
+  cryoChilled = false
+): Item | null {
   if (!creature.meatDrop) return null;
   const spec = creature.meatDrop;
   const cutMeta = CUT_QUALITY_META[cutQuality];
   const baseDecay = 0.25; // ~44 turns Prime (>=80%), ~111 turns Fresh (>=50%), ~178 turns before Spoiled
-  const decayMult =
+  const baseDecayMult =
     cutQuality === 'clean' && cleanCutSlowDecay
       ? Math.min(cutMeta.decayMult, CUT_QUALITY_META.seared.decayMult)
       : cutMeta.decayMult;
+  const decayMult = cryoChilled ? baseDecayMult * 0.6 : baseDecayMult;
 
   return {
     id: `meat-${creature.id}-${nextMeatUid++}`,
@@ -63,6 +69,7 @@ export function createMeatItem(creature: Entity, cutQuality: CutQuality, cleanCu
     cutQuality,
     baseMeatValue: spec.baseValue,
     meatTier: spec.tier,
+    ...(cryoChilled ? { cryoChilled: true } : {}),
   };
 }
 

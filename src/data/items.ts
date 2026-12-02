@@ -6,6 +6,7 @@ export type ItemTemplateId =
   | 'synth_stim'
   | 'neuro_blocker'
   | 'antitox_stim'
+  | 'rad_cleanse'
   | 'street_stimpack'
   | 'med_injector'
   | 'abyss_nano_vial'
@@ -21,7 +22,13 @@ export type ItemTemplateId =
   | 'reactor_aegis'
   | 'insulated_cooler'
   | 'cryo_case'
-  | 'corp_shard';
+  | 'corp_shard'
+  | 'emp_grenade'
+  | 'flashbang'
+  | 'cryo_capsule'
+  | 'taser_pistol'
+  | 'harpoon_net'
+  | 'ammo_cell';
 
 type ItemBlueprint = Omit<Item, 'id'>;
 
@@ -75,11 +82,21 @@ export const ITEM_TEMPLATES: Record<ItemTemplateId, ItemBlueprint> = {
   },
   antitox_stim: {
     name: 'Antitox Stim',
-    description: 'Military-grade chemical purge injector (+35 HP).',
+    description: 'Military-grade chemical purge injector (+35 HP · Cures Acid/Poison & Shock).',
     glyph: '!',
     fg: { r: 105, g: 255, b: 140 },
     category: 'consumable',
     healHp: 35,
+    curesStatuses: ['acid', 'shock'],
+  },
+  rad_cleanse: {
+    name: 'Rad-Cleanse Ampoule',
+    description: 'Chelation & cryo-burn neutralizer (+20 HP · Cures Radiation/Burn & Acid).',
+    glyph: '!',
+    fg: { r: 255, g: 185, b: 92 },
+    category: 'consumable',
+    healHp: 20,
+    curesStatuses: ['burn', 'acid'],
   },
   street_stimpack: {
     name: 'Street Stimpack',
@@ -99,11 +116,12 @@ export const ITEM_TEMPLATES: Record<ItemTemplateId, ItemBlueprint> = {
   },
   abyss_nano_vial: {
     name: 'Abyssal Nano-Vial',
-    description: 'Glowing bio-luminescent restorative serum (+60 HP).',
+    description: 'Glowing bio-luminescent restorative serum (+60 HP · Purges Acid, Shock & Rad/Burn).',
     glyph: '!',
     fg: { r: 120, g: 255, b: 235 },
     category: 'consumable',
     healHp: 60,
+    curesStatuses: ['acid', 'shock', 'burn'],
   },
   ramen_bowl: {
     name: 'Hot Ramen Bowl',
@@ -197,6 +215,76 @@ export const ITEM_TEMPLATES: Record<ItemTemplateId, ItemBlueprint> = {
     glyph: '?',
     fg: { r: 95, g: 235, b: 255 },
     category: 'keycard',
+  },
+  emp_grenade: {
+    name: 'EMP Grenade',
+    description: 'Electromagnetic pulse charge (AoE r=2). Stuns cyber-enemies & drones for 5t (+16 EMP dmg) and shocks organics for 2t.',
+    glyph: '*',
+    fg: { r: 85, g: 215, b: 255 },
+    category: 'tactical',
+    tacticalKind: 'emp',
+    range: 7,
+    aoeRadius: 2,
+    charges: 2,
+    maxCharges: 5,
+  },
+  flashbang: {
+    name: 'Flashbang',
+    description: 'Concussion strobe grenade (AoE r=2). Blinds & disorients all enemies in blast radius for 4t.',
+    glyph: '*',
+    fg: { r: 255, g: 245, b: 140 },
+    category: 'tactical',
+    tacticalKind: 'flashbang',
+    range: 7,
+    aoeRadius: 2,
+    charges: 2,
+    maxCharges: 5,
+  },
+  cryo_capsule: {
+    name: 'Cryo-Capsule',
+    description: 'Pressurized liquid-nitrogen canister (AoE r=2). Freezes enemies 4t (8 dmg) & chills meat to cut decay by 40%.',
+    glyph: '*',
+    fg: { r: 130, g: 240, b: 255 },
+    category: 'tactical',
+    tacticalKind: 'cryo',
+    range: 7,
+    aoeRadius: 2,
+    charges: 2,
+    maxCharges: 5,
+  },
+  taser_pistol: {
+    name: 'Taser Pistol',
+    description: 'Compact arc-dart sidearm (Range 6, 9 dmg, +4 vs Cyber, Stun 2t). Ranged kills yield Mangled Cut.',
+    glyph: '⌐',
+    fg: { r: 95, g: 225, b: 255 },
+    category: 'ranged',
+    rangedKind: 'taser',
+    range: 6,
+    ammo: 6,
+    maxAmmo: 6,
+    rangedDamage: 9,
+    cutStyle: 'blunt',
+  },
+  harpoon_net: {
+    name: 'Harpoon Net-Gun',
+    description: 'Pneumatic tether launcher (Range 7, 13 dmg, Immobilizes 4t). Ranged kills yield Mangled Cut.',
+    glyph: '}',
+    fg: { r: 240, g: 185, b: 82 },
+    category: 'ranged',
+    rangedKind: 'harpoon',
+    range: 7,
+    ammo: 4,
+    maxAmmo: 4,
+    rangedDamage: 13,
+    cutStyle: 'blunt',
+  },
+  ammo_cell: {
+    name: 'Tactical Ammo Cell',
+    description: 'Universal micro-charge & tether reload pack (+4 ammo to a carried ranged weapon).',
+    glyph: ':',
+    fg: { r: 245, g: 210, b: 95 },
+    category: 'ammo',
+    ammoAmount: 4,
   },
 };
 

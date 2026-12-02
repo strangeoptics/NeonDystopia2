@@ -7,10 +7,11 @@ import {
   HumanityState,
   MAX_HUMANITY,
 } from '../systems/cyberwareSystem';
+import { getHazardStatusTag } from '../systems/hazardSystem';
 import { getHunterRank } from '../systems/restaurantSystem';
 import { calculateMeatValue, CUT_QUALITY_META, getBestCoolerInfo, getFreshnessGrade } from '../systems/sashimiSystem';
 import { PLAYER_ARCHETYPES } from '../systems/saveSystem';
-import { ContractSpec, Item, LogMessage, PlayerArchetypeId, PlayerStats } from '../types';
+import { ContractSpec, Item, LogMessage, PlayerArchetypeId, PlayerStats, PlayerStatusState } from '../types';
 import { escapeHtml } from './escapeHtml';
 
 export interface LevelPanelState {
@@ -156,7 +157,8 @@ export class HudView {
     inventory: Item[],
     cyberFx?: CyberwareEffects,
     sandevistanState?: { activeTurns: number; cooldown: number },
-    neuroBlockerTurns = 0
+    neuroBlockerTurns = 0,
+    playerStatuses?: PlayerStatusState
   ): void {
     this.restoreActiveGlitch();
     const glitchActive = Boolean(cyberFx && !cyberFx.neuroBlockerActive);
@@ -211,6 +213,23 @@ export class HudView {
       sandyLine = `\n<span style="color:#7a8a86">SND</span> ${sLabel} <span style="color:#7a8a86">[Q]</span>`;
     }
 
+    let statusLine = '';
+    if (playerStatuses) {
+      const badges: string[] = [];
+      if (playerStatuses.acidTurns > 0) {
+        badges.push(`<span style="color:#64e84c;font-weight:bold">[ACID ${playerStatuses.acidTurns}t]</span>`);
+      }
+      if (playerStatuses.shockTurns > 0) {
+        badges.push(`<span style="color:#5ce1e6;font-weight:bold">[SHOCK ${playerStatuses.shockTurns}t]</span>`);
+      }
+      if (playerStatuses.burnTurns > 0) {
+        badges.push(`<span style="color:#ff6e48;font-weight:bold">[RAD/BURN ${playerStatuses.burnTurns}t]</span>`);
+      }
+      if (badges.length > 0) {
+        statusLine = `\n<span style="color:#7a8a86">STS</span> ${badges.join(' ')}`;
+      }
+    }
+
     const atkStr = String(stats.attack).padStart(2, ' ');
     const defStr = String(stats.defense).padStart(2, ' ');
     const crStr = String(stats.cryptos);
@@ -222,7 +241,7 @@ export class HudView {
       `<span class="stat-sep">──────────────────────────────</span>\n` +
       `<span style="color:#7a8a86">ATK</span> ${atkStr}  <span style="color:#7a8a86">DEF</span> ${defStr}  <span style="color:#f0d848">₵ ${crStr}</span>\n` +
       `<span style="color:#7a8a86">REP</span> ${String(stats.reputation).padStart(2, ' ')}  <span style="color:#5ce1e6">[${escapeHtml(rank)}]</span>` +
-      `${coolerLine}${sandyLine}`;
+      `${coolerLine}${sandyLine}${statusLine}`;
   }
 
   public renderLevelPanel(state: LevelPanelState): void {
@@ -295,16 +314,37 @@ export class HudView {
         badge.className = 'inv-badge';
         badge.textContent = '[E]';
         row.appendChild(badge);
+      } else if (item.category === 'ranged') {
+        const badge = document.createElement('span');
+        badge.className = 'inv-meat-meta';
+        const ammo = item.ammo ?? 0;
+        const maxAmmo = item.maxAmmo ?? 6;
+        badge.style.color = ammo > 0 ? '#5ce1e6' : '#ff6868';
+        badge.textContent = `[${ammo}/${maxAmmo}]`;
+        row.appendChild(badge);
+      } else if (item.category === 'tactical') {
+        const badge = document.createElement('span');
+        badge.className = 'inv-meat-meta';
+        badge.style.color = '#f0d848';
+        badge.textContent = `[x${item.charges ?? 1}]`;
+        row.appendChild(badge);
+      } else if (item.category === 'ammo') {
+        const badge = document.createElement('span');
+        badge.className = 'inv-meat-meta';
+        badge.style.color = '#f0d848';
+        badge.textContent = `[+${item.ammoAmount ?? 4}]`;
+        row.appendChild(badge);
       } else if (item.category === 'meat') {
         const fresh = Math.round(item.freshness ?? 0);
         const grade = getFreshnessGrade(fresh);
         const val = calculateMeatValue(item);
         const cutLabel = CUT_QUALITY_META[item.cutQuality ?? 'standard'].label;
-        row.title = `${item.name} (${fresh}% ${grade.label} | ${cutLabel} | Est. ${val}₵) — ${item.description}`;
+        const chillSuffix = item.cryoChilled ? ' · Cryo-Chilled' : '';
+        row.title = `${item.name} (${fresh}% ${grade.label} | ${cutLabel}${chillSuffix} | Est. ${val}₵) — ${item.description}`;
         const meta = document.createElement('span');
         meta.className = 'inv-meat-meta';
         meta.style.color = grade.color;
-        meta.textContent = val > 0 ? `${renderAsciiBar(fresh, 100, 4)} ${val}₵` : 'SPOIL';
+        meta.textContent = val > 0 ? `${item.cryoChilled ? '*' : ''}${renderAsciiBar(fresh, 100, 4)} ${val}₵` : 'SPOIL';
         row.appendChild(meta);
       }
 
@@ -324,7 +364,7 @@ export class HudView {
 
     const hint = document.createElement('div');
     hint.className = 'inv-hint';
-    hint.textContent = '──────────────────────────────\n[1-9]/Click:Use      [x]:Drop';
+    hint.textContent = '──────────────────────────────\n[1-9]:Use/Aim  [V]:Aim [x]:Drop';
     this.inventoryBody.appendChild(hint);
   }
 
@@ -359,7 +399,8 @@ export class HudView {
   public renderMouseview(
     info: CellInspection | null,
     gourmetScanner = false,
-    activeContract?: ContractSpec
+    activeContract?: ContractSpec,
+    turnCount = 0
   ): void {
     if (!info) {
       this.setMouseviewHtml(`<div class="mv-meta">&gt; Hover over any ASCII tile to inspect.</div>`);
@@ -413,7 +454,14 @@ export class HudView {
           const isTarget = activeContract && activeContract.targetMeatName === info.entity.meatDrop.name;
           gourmetTag = ` [${isTarget ? '*CONTRACT | ' : ''}T${info.entity.meatDrop.tier} ~${cleanEst}₵]`;
         }
-        desc = `HP ${info.entity.hp}/${info.entity.maxHp} | ATK ${info.entity.attack} | DEF ${info.entity.defense}${gourmetTag} — ${info.entity.description}`;
+        const statusTags: string[] = [];
+        if (info.entity.cybernetic) statusTags.push('CYBER');
+        if ((info.entity.stunnedTurns ?? 0) > 0) statusTags.push(`STUN ${info.entity.stunnedTurns}t`);
+        if ((info.entity.frozenTurns ?? 0) > 0) statusTags.push(`FROZEN ${info.entity.frozenTurns}t`);
+        if ((info.entity.blindedTurns ?? 0) > 0) statusTags.push(`BLIND ${info.entity.blindedTurns}t`);
+        if ((info.entity.nettedTurns ?? 0) > 0) statusTags.push(`NET ${info.entity.nettedTurns}t`);
+        const statusStr = statusTags.length > 0 ? ` [${statusTags.join(' | ')}]` : '';
+        desc = `HP ${info.entity.hp}/${info.entity.maxHp} | ATK ${info.entity.attack} | DEF ${info.entity.defense}${statusStr}${gourmetTag} — ${info.entity.description}`;
       } else {
         desc = info.entity.description;
       }
@@ -436,6 +484,11 @@ export class HudView {
       glyph = info.overheadSign.tile.glyph;
       glyphColor = `rgb(${info.overheadSign.tile.fg.r}, ${info.overheadSign.tile.fg.g}, ${info.overheadSign.tile.fg.b})`;
       desc = `Overhead neon sign ${fl}F above. Scroll Wheel or PageUp to peek.`;
+    } else {
+      const hazardTag = getHazardStatusTag(info.tile.kind, turnCount);
+      if (hazardTag) {
+        desc = `${hazardTag} — ${desc}`;
+      }
     }
 
     this.setMouseviewHtml(`

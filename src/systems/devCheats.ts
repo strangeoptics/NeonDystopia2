@@ -87,6 +87,25 @@ export function createDevCheats(ctx: DevCheatContext): DevCheatSpec[] {
       },
     },
     {
+      label: '+Tactical Kit',
+      run: () => {
+        const inv = ctx.getInventory();
+        const kit = ['taser_pistol', 'emp_grenade', 'cryo_capsule'] as const;
+        let added = 0;
+        for (const tpl of kit) {
+          if (inv.length < MAX_INVENTORY_SLOTS) {
+            inv.push(createItem(tpl));
+            added++;
+          }
+        }
+        ctx.renderInventory();
+        ctx.log(
+          added > 0 ? `DEV: Added Tactical Kit (${added} items). Press V to aim.` : 'DEV: Inventory full!',
+          added > 0 ? 'highlight' : 'danger'
+        );
+      },
+    },
+    {
       label: 'Toggle FOV',
       run: () => ctx.toggleFov(),
     },

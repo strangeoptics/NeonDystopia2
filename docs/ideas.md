@@ -5,14 +5,14 @@ Sammlung aller bisher ausgearbeiteten, noch nicht umgesetzten Ideen für zukünf
 ---
 
 ## 1. Kampftiefe: Statuseffekte, Gefahrenzonen & Werkzeuge
-- **Statuseffekte**:
-  - *Gift / Säure* (durch `B2`-Schleime), *Schock / Stun* (durch `B3`-Volt-Leeches) und *Strahlung / Verbrennung* (in `B4`-Reaktorgräben).
-  - Passende Gegenmittel — z. B. das bestehende `Antitox Stim` zum Entfernen von Gift/Säure.
-- **Taktische Werkzeuge & Fernkampf**:
+- ~~**Statuseffekte**~~ *(✅ umgesetzt)*:
+  - *Gift / Säure* (durch `B2`-Schleime & Säurepfützen), *Schock / Stun* (durch `B3`-Volt-Leeches & Stromwasser) und *Strahlung / Verbrennung* (in `B4`-Reaktorgräben, `B4`-Gegner & Dampfrohre, inkl. `-2 ATK`).
+  - Passende Gegenmittel: `Antitox Stim` (entfernt Gift/Säure & Schock), `Rad-Cleanse Ampoule` (entfernt Strahlung/Verbrennung & Säure) und `Abyssal Nano-Vial` (entfernt alle Effekte).
+- ~~**Taktische Werkzeuge & Fernkampf**~~ *(✅ umgesetzt)*:
   - *EMP-Granaten* (betäuben Cyber-Gegner und Drohnen), *Blendgranaten* und *Cryo-Kapseln* (frieren Gegner ein und verlangsamen Fleisch-Verfall).
-  - *Ranged Weapons* (z. B. Taser-Pistole oder Harpunen-Netz mit knapper Munition — Projektile verursachen standardmäßig `Mangled Cut` als Trade-off).
-- **Umgebungsgefahren**:
-  - Säurepfützen, unter Strom stehendes Kanalwasser und leckende Dampfrohre in `B2–B4`.
+  - *Ranged Weapons* (Taser-Pistole & Harpunen-Netz mit knapper Munition & Ammo-Cells — Projektile verursachen standardmäßig `Mangled Cut` als Trade-off).
+- ~~**Umgebungsgefahren**~~ *(✅ umgesetzt)*:
+  - Säurepfützen (`≈`), unter Strom stehendes Kanalwasser (`~`) und pulsierende leckende Dampfrohre (`^`, 3-Züge-Rhythmus) in `B2–B4` — schädigen Spieler & Gegner (mit Rüstungs-/Cyberware-Resistenzen & Kreaturen-Immunitäten).
 
 ---
 

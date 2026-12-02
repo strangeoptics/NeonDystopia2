@@ -1,4 +1,4 @@
-import { TileKind, WeaponCutStyle } from './types';
+import { RangedWeaponKind, TacticalToolKind, TileKind, WeaponCutStyle } from './types';
 import { B1_Z, B2_Z, B3_Z, B4_Z, GROUND_Z } from './world/tiles';
 
 const AUDIO_MUTED_KEY = 'neondystopia_audio_muted';
@@ -17,8 +17,8 @@ export interface AmbienceMix {
  * Classifies a tile into an acoustic footstep surface.
  */
 export function classifyFootstepSurface(tileKind: TileKind, indoor: boolean): FootstepSurface {
-  if (tileKind === 'water') return 'water';
-  if (tileKind === 'stairs_up' || tileKind === 'stairs_down' || tileKind === 'manhole') return 'metal';
+  if (tileKind === 'water' || tileKind === 'hazard_acid' || tileKind === 'hazard_shock') return 'water';
+  if (tileKind === 'stairs_up' || tileKind === 'stairs_down' || tileKind === 'manhole' || tileKind === 'hazard_steam') return 'metal';
   if (tileKind === 'asphalt' || tileKind === 'sidewalk' || tileKind === 'landing') return 'asphalt';
   return indoor ? 'indoor' : 'asphalt';
 }
@@ -610,5 +610,65 @@ export class AudioSystem {
     if (!this.canPlaySfx() || !this.ctx) return;
     const now = this.ctx.currentTime;
     this.playTone(now, 0.045, 'triangle', 740, 920, 0.06);
+  }
+
+  /**
+   * Ranged weapon shot SFX: electric taser arc zap or pneumatic harpoon launch.
+   */
+  public playRangedShot(kind: RangedWeaponKind): void {
+    if (!this.canPlaySfx() || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (kind === 'taser') {
+      this.playTone(now, 0.14, 'sawtooth', 1480, 260, 0.14);
+      this.playNoiseBurst(now, 0.12, 'bandpass', 3800, 1400, 0.16, 2.2);
+      this.playTone(now + 0.04, 0.09, 'square', 920, 420, 0.08);
+    } else {
+      // Pneumatic harpoon net-gun thwip + cable zip
+      this.playNoiseBurst(now, 0.14, 'bandpass', 2200, 620, 0.18, 1.5);
+      this.playTone(now, 0.12, 'triangle', 320, 95, 0.15);
+      this.playTone(now + 0.03, 0.16, 'sine', 680, 1240, 0.07);
+    }
+  }
+
+  /**
+   * Tactical grenade/capsule detonation SFX (EMP, Flashbang, Cryo).
+   */
+  public playTacticalBlast(kind: TacticalToolKind): void {
+    if (!this.canPlaySfx() || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (kind === 'emp') {
+      // Deep electromagnetic bass drop + high voltage static
+      this.playTone(now, 0.34, 'sawtooth', 260, 38, 0.2);
+      this.playTone(now + 0.02, 0.28, 'sine', 120, 32, 0.22);
+      this.playNoiseBurst(now, 0.26, 'bandpass', 4200, 650, 0.16, 2.0);
+    } else if (kind === 'flashbang') {
+      // Sharp concussion bang + brief ringing shimmer
+      this.playNoiseBurst(now, 0.22, 'highpass', 1800, 600, 0.24, 0.9);
+      this.playTone(now, 0.12, 'sawtooth', 480, 75, 0.18);
+      this.playTone(now + 0.05, 0.35, 'sine', 3200, 2850, 0.06);
+    } else {
+      // Cryo-capsule crystalline shatter + pressurized liquid-nitrogen hiss
+      this.playNoiseBurst(now, 0.32, 'highpass', 4800, 1900, 0.16, 1.4);
+      this.playTone(now, 0.14, 'triangle', 2400, 1180, 0.12);
+      this.playTone(now + 0.04, 0.2, 'sine', 3100, 1650, 0.09);
+    }
+  }
+
+  /**
+   * Environmental hazard damage SFX (acid sizzle, live voltage shock, scalding steam hiss).
+   */
+  public playHazardTick(kind: 'acid' | 'shock' | 'steam'): void {
+    if (!this.canPlaySfx() || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (kind === 'acid') {
+      this.playNoiseBurst(now, 0.2, 'highpass', 3600, 1800, 0.14, 1.4);
+      this.playTone(now + 0.02, 0.14, 'sine', 520, 260, 0.06);
+    } else if (kind === 'shock') {
+      this.playTone(now, 0.14, 'sawtooth', 1240, 240, 0.15);
+      this.playNoiseBurst(now, 0.11, 'bandpass', 4200, 1600, 0.15, 2.4);
+    } else {
+      this.playNoiseBurst(now, 0.28, 'bandpass', 2400, 950, 0.18, 0.9);
+      this.playTone(now, 0.15, 'triangle', 240, 90, 0.09);
+    }
   }
 }

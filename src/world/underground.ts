@@ -2,6 +2,7 @@ import { ItemTemplateId, spawnItem } from '../data/items';
 import { NpcTemplateId, spawnNpc } from '../data/npcs';
 import { Entity, LightSource, RGB, Tile, Vehicle, WorldItem } from '../types';
 import {
+  acidPoolTile,
   B2_Z,
   B3_Z,
   B4_Z,
@@ -10,6 +11,7 @@ import {
   counterTile,
   doorTile,
   drawBoxWalls,
+  electrifiedWaterTile,
   fillRect,
   floorTile,
   GROUND_Z,
@@ -19,6 +21,7 @@ import {
   setTile,
   stairsDownTile,
   stairsUpTile,
+  steamVentTile,
   terminalTile,
   wallTile,
   WORLD_HEIGHT,
@@ -161,6 +164,102 @@ function wrapCarvedWalls(grid: Tile[][], wallFactory: () => Tile): void {
   for (const [x, y] of toWall) {
     grid[y][x] = wallFactory();
   }
+}
+
+/**
+ * Places deterministic environmental hazard patches (acid puddles, electrified runoff,
+ * and leaking steam pipes) on plain walkable floor tiles away from ladder anchors and spawns.
+ */
+function placeHazardPatches(
+  grid: Tile[][],
+  rng: Rng,
+  anchors: Array<[number, number]>,
+  usedSpawns: Set<string>,
+  zLevel: number,
+  lights: LightSource[],
+  counts: { acid: number; shock: number; steam: number; isPlasmaSteam?: boolean }
+): void {
+  const candidates: Array<[number, number]> = [];
+  for (let y = 2; y < WORLD_HEIGHT - 2; y++) {
+    for (let x = 2; x < WORLD_WIDTH - 2; x++) {
+      if (grid[y][x].kind !== 'floor') continue;
+      if (usedSpawns.has(`${x},${y}`)) continue;
+      let tooClose = false;
+      for (const [ax, ay] of anchors) {
+        if (Math.hypot(x - ax, y - ay) < 3.5) {
+          tooClose = true;
+          break;
+        }
+      }
+      if (!tooClose) candidates.push([x, y]);
+    }
+  }
+  if (candidates.length === 0) return;
+
+  const placed = new Set<string>();
+  const canPlace = (x: number, y: number): boolean => {
+    if (x < 2 || y < 2 || x >= WORLD_WIDTH - 2 || y >= WORLD_HEIGHT - 2) return false;
+    const key = `${x},${y}`;
+    if (placed.has(key) || usedSpawns.has(key)) return false;
+    if (grid[y][x].kind !== 'floor') return false;
+    for (const [ax, ay] of anchors) {
+      if (Math.hypot(x - ax, y - ay) < 3.5) return false;
+    }
+    return true;
+  };
+
+  const spawnCluster = (
+    count: number,
+    maxSize: number,
+    factory: () => Tile,
+    lightColor?: RGB,
+    flicker = false
+  ) => {
+    const dirs: Array<[number, number]> = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ];
+    for (let i = 0; i < count; i++) {
+      let cx = -1;
+      let cy = -1;
+      for (let tries = 0; tries < 25; tries++) {
+        const [rx, ry] = rng.pick(candidates);
+        if (canPlace(rx, ry)) {
+          cx = rx;
+          cy = ry;
+          break;
+        }
+      }
+      if (cx === -1) continue;
+
+      grid[cy][cx] = factory();
+      placed.add(`${cx},${cy}`);
+      if (lightColor) {
+        lights.push({ x: cx, y: cy, z: zLevel, radius: 3.4, intensity: 0.45, color: lightColor, flicker });
+      }
+
+      const targetSize = maxSize > 1 ? rng.int(1, maxSize) : 1;
+      let curX = cx;
+      let curY = cy;
+      for (let s = 1; s < targetSize; s++) {
+        const [dx, dy] = rng.pick(dirs);
+        const nx = curX + dx;
+        const ny = curY + dy;
+        if (canPlace(nx, ny)) {
+          grid[ny][nx] = factory();
+          placed.add(`${nx},${ny}`);
+          curX = nx;
+          curY = ny;
+        }
+      }
+    }
+  };
+
+  spawnCluster(counts.acid, 3, acidPoolTile, { r: 95, g: 245, b: 68 }, false);
+  spawnCluster(counts.shock, 3, electrifiedWaterTile, { r: 85, g: 215, b: 255 }, true);
+  spawnCluster(counts.steam, 1, () => steamVentTile(Boolean(counts.isPlasmaSteam)));
 }
 
 /**
@@ -559,11 +658,13 @@ export function buildUpperSewers(
     if (pos) entities.push(spawnNpc(tpl, pos[0], pos[1], zLevel));
   }
 
-  const b2Loot: ItemTemplateId[] = ['antitox_stim', 'pipe_wrench', 'synth_stim'];
+  const b2Loot: ItemTemplateId[] = ['antitox_stim', 'pipe_wrench', 'synth_stim', 'flashbang', 'ammo_cell'];
   for (const itemTpl of b2Loot) {
     const pos = findSpawnTile(grid, rng, anchors, 4, usedSpawns);
     if (pos) items.push(spawnItem(itemTpl, pos[0], pos[1], zLevel));
   }
+
+  placeHazardPatches(grid, rng, anchors, usedSpawns, zLevel, lights, { acid: 4, shock: 3, steam: 4 });
 
   return grid;
 }
@@ -719,11 +820,13 @@ export function buildAbyssalSump(
     if (pos) entities.push(spawnNpc(tpl, pos[0], pos[1], zLevel));
   }
 
-  const b3Loot: ItemTemplateId[] = ['void_monoblade', 'biomesh_exosuit', 'abyss_nano_vial'];
+  const b3Loot: ItemTemplateId[] = ['void_monoblade', 'biomesh_exosuit', 'abyss_nano_vial', 'emp_grenade', 'cryo_capsule', 'rad_cleanse'];
   for (const itemTpl of b3Loot) {
     const pos = findSpawnTile(grid, rng, anchors, 4, usedSpawns);
     if (pos) items.push(spawnItem(itemTpl, pos[0], pos[1], zLevel));
   }
+
+  placeHazardPatches(grid, rng, anchors, usedSpawns, zLevel, lights, { acid: 5, shock: 5, steam: 4 });
 
   return grid;
 }
@@ -899,6 +1002,18 @@ export function buildBioReactorTrenches(
     const vialPos = findSpawnTile(grid, rng, anchors, 4, usedSpawns);
     if (vialPos) items.push(spawnItem('abyss_nano_vial', vialPos[0], vialPos[1], zLevel));
   }
+  const b4Tactical: ItemTemplateId[] = ['cryo_capsule', 'harpoon_net', 'ammo_cell', 'rad_cleanse'];
+  for (const tpl of b4Tactical) {
+    const pos = findSpawnTile(grid, rng, anchors, 4, usedSpawns);
+    if (pos) items.push(spawnItem(tpl, pos[0], pos[1], zLevel));
+  }
+
+  placeHazardPatches(grid, rng, anchors, usedSpawns, zLevel, lights, {
+    acid: 3,
+    shock: 4,
+    steam: 6,
+    isPlasmaSteam: true,
+  });
 
   return grid;
 }

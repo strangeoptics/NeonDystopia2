@@ -1,9 +1,8 @@
-import { RIPPERDOC_OFFERS } from '../systems/shopSystem';
-
 export interface InputCallbacks {
   onResize: () => void;
   onMouseMove: (clientX: number, clientY: number) => void;
   onMouseLeave: () => void;
+  onCanvasClick: (clientX: number, clientY: number) => void;
   onWheelZPeek: (delta: number) => void;
   onToggleDev: () => void;
   onCloseModals: () => void;
@@ -20,12 +19,18 @@ export interface InputCallbacks {
   onUseStairs: (dir: 'up' | 'down' | 'auto') => void;
   onPickup: () => void;
   onUseInventorySlot: (slotIdx: number) => void;
+  onQuickAim: () => void;
+  onTargetMove: (dx: number, dy: number) => void;
+  onTargetCycle: () => void;
+  onTargetConfirm: () => void;
+  onTargetCancel: () => void;
   onToggleFov: () => void;
   onToggleRain: () => void;
   onToggleAudio: () => void;
   onActivateSandevistan: () => void;
   onUserGesture: () => void;
   isDead: () => boolean;
+  isTargeting: () => boolean;
   isDevOpen: () => boolean;
   isSavesOpen: () => boolean;
   isShopOpen: () => boolean;
@@ -67,6 +72,19 @@ export class InputController {
 
     canvas.addEventListener('mousemove', (e) => {
       this.cb.onMouseMove(e.clientX, e.clientY);
+    });
+
+    canvas.addEventListener('click', (e) => {
+      if (this.cb.isTargeting()) {
+        this.cb.onCanvasClick(e.clientX, e.clientY);
+      }
+    });
+
+    canvas.addEventListener('contextmenu', (e) => {
+      if (this.cb.isTargeting()) {
+        e.preventDefault();
+        this.cb.onTargetCancel();
+      }
     });
 
     canvas.addEventListener(
@@ -157,8 +175,38 @@ export class InputController {
         this.cb.onCloseShop();
         return true;
       }
-      if (key >= '1' && key <= String(RIPPERDOC_OFFERS.length)) {
+      if (key >= '1' && key <= '9') {
         this.cb.onPurchaseOffer(parseInt(key, 10) - 1);
+        return true;
+      }
+      return true;
+    }
+
+    if (this.cb.isTargeting()) {
+      if (key === 'Escape') {
+        this.cb.onTargetCancel();
+        return true;
+      }
+      if (key === 'Tab') {
+        this.cb.onTargetCycle();
+        return true;
+      }
+      if (key === 'Enter' || key === ' ' || key === 'e' || key === 'E' || key === 'v' || key === 'V') {
+        this.cb.onTargetConfirm();
+        return true;
+      }
+      let tdx = 0;
+      let tdy = 0;
+      if (code === 'Numpad8' || key === 'ArrowUp' || key === 'w' || key === 'W') tdy = -1;
+      else if (code === 'Numpad2' || key === 'ArrowDown' || key === 's' || key === 'S') tdy = 1;
+      else if (code === 'Numpad4' || key === 'ArrowLeft' || key === 'a' || key === 'A') tdx = -1;
+      else if (code === 'Numpad6' || key === 'ArrowRight' || key === 'd' || key === 'D') tdx = 1;
+      else if (code === 'Numpad7') { tdx = -1; tdy = -1; }
+      else if (code === 'Numpad9') { tdx = 1; tdy = -1; }
+      else if (code === 'Numpad1') { tdx = -1; tdy = 1; }
+      else if (code === 'Numpad3') { tdx = 1; tdy = 1; }
+      if (tdx !== 0 || tdy !== 0) {
+        this.cb.onTargetMove(tdx, tdy);
         return true;
       }
       return true;
@@ -243,6 +291,9 @@ export class InputController {
       return true;
     } else if (key === 'q' || key === 'Q') {
       this.cb.onActivateSandevistan();
+      return true;
+    } else if (key === 'v' || key === 'V') {
+      this.cb.onQuickAim();
       return true;
     } else {
       return false;

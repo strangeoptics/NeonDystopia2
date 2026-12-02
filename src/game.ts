@@ -17,6 +17,7 @@ import {
   SANDEVISTAN_DURATION,
 } from './systems/cyberwareSystem';
 import { createDevCheats } from './systems/devCheats';
+import { applyEnemyHazardTurn, applyPlayerHazardTurn } from './systems/hazardSystem';
 import {
   depositWeaponToStash,
   hasCapsuleKeycard,
@@ -42,9 +43,18 @@ import {
   SaveSystem,
   TELEPORT_PRESETS,
 } from './systems/saveSystem';
-import { buyShopOffer, RIPPERDOC_OFFERS } from './systems/shopSystem';
+import { buyShopOffer, RIPPERDOC_OFFERS, RIPPERDOC_TACTICAL_OFFERS } from './systems/shopSystem';
+import {
+  consumeShockStun,
+  createEmptyPlayerStatuses,
+  curePlayerStatuses,
+  inflictPlayerStatus,
+  tickPlayerStatuses,
+} from './systems/statusSystem';
+import { executeTacticalAction, getVisibleHostilesInRange } from './systems/tacticalSystem';
 import { TrafficSystem } from './systems/trafficSystem';
 import {
+  CombatVfx,
   CyberwareId,
   CyberwareSlot,
   Entity,
@@ -53,7 +63,9 @@ import {
   LogMessage,
   PlayerArchetypeId,
   PlayerStats,
+  PlayerStatusState,
   SaveSlotData,
+  TargetingState,
   WorldData,
 } from './types';
 import { HudView } from './ui/hudView';
@@ -87,6 +99,7 @@ export class NeonDystopiaGame {
   private adrenalineActiveTurns = 0;
   private adrenalineUsedTonight = false;
   private neuroBlockerTurns = 0;
+  private playerStatuses: PlayerStatusState = createEmptyPlayerStatuses();
   private logs: LogMessage[] = [];
   private hoverTile: { x: number; y: number } | null = null;
   private mouseviewTimer = 0;
@@ -97,6 +110,10 @@ export class NeonDystopiaGame {
   private godMode = false;
   /** Temporary camera Z-level offset for Z-Peek (Mouse Wheel / PageUp / PageDown) */
   private viewZOffset = 0;
+  /** Active aiming/targeting state for ranged weapons & tactical throwables */
+  private targeting: TargetingState | null = null;
+  /** Short-lived beam & blast VFX rendered over the ASCII canvas */
+  private combatVfx: CombatVfx[] = [];
 
   // Profile & Save metadata
   private activeSaveId = 'runner-default';
@@ -105,6 +122,7 @@ export class NeonDystopiaGame {
   private defeatedEnemyIds: string[] = [];
   private openedTiles = new Set<string>();
   private turnsSinceSave = 0;
+  private turnCount = 0;
 
   constructor() {
     this.world = createWorld(this.generateWorldSeed());
@@ -196,6 +214,7 @@ export class NeonDystopiaGame {
         this.hoverTile = null;
         this.hud.renderMouseview(null);
       },
+      onCanvasClick: (cx, cy) => this.handleCanvasClick(cx, cy),
       onWheelZPeek: (delta) => this.adjustViewZPeek(delta),
       onToggleDev: () => (this.modals.devOpen ? this.modals.closeDev() : this.modals.openDev()),
       onCloseModals: () => {
@@ -231,6 +250,11 @@ export class NeonDystopiaGame {
         this.runEnemyTurn();
       },
       onUseInventorySlot: (slotIdx) => this.handleUseSlot(slotIdx),
+      onQuickAim: () => this.handleQuickAim(),
+      onTargetMove: (dx, dy) => this.handleTargetMove(dx, dy),
+      onTargetCycle: () => this.handleTargetCycle(),
+      onTargetConfirm: () => this.handleTargetConfirm(),
+      onTargetCancel: () => this.cancelTargeting(true),
       onToggleFov: () => {
         this.fov.enabled = !this.fov.enabled;
         this.audio.playUiToggle();
@@ -256,6 +280,7 @@ export class NeonDystopiaGame {
         this.syncAmbience();
       },
       isDead: () => this.isDead,
+      isTargeting: () => this.targeting !== null,
       isDevOpen: () => this.modals.devOpen,
       isSavesOpen: () => this.modals.savesOpen,
       isShopOpen: () => this.modals.shopOpen,
@@ -343,6 +368,10 @@ export class NeonDystopiaGame {
   private handleMouseMove(clientX: number, clientY: number): void {
     const tilePos = this.renderer.screenToTile(clientX, clientY, this.world);
     this.hoverTile = tilePos;
+    if (tilePos && this.targeting) {
+      this.targeting.targetX = tilePos.x;
+      this.targeting.targetY = tilePos.y;
+    }
     if (tilePos) {
       const info = this.renderer.inspectCell(
         this.world,
@@ -353,7 +382,7 @@ export class NeonDystopiaGame {
         this.effectiveViewZ
       );
       const fx = this.getCyberFx();
-      this.hud.renderMouseview(info, fx.gourmetScanner, this.contracts.active);
+      this.hud.renderMouseview(info, fx.gourmetScanner, this.contracts.active, this.turnCount);
     } else {
       this.hud.renderMouseview(null);
     }
@@ -369,8 +398,18 @@ export class NeonDystopiaGame {
       (t, tone) => this.addLog(t, tone),
       this.getCyberFx()
     );
+    if (res.startTargetingSlot !== undefined) {
+      this.startTargeting(res.startTargetingSlot);
+      return;
+    }
     if (res.neuroBlockerGranted) {
       this.neuroBlockerTurns += res.neuroBlockerGranted;
+    }
+    if (res.curedStatuses && res.curedStatuses.length > 0) {
+      const removed = curePlayerStatuses(this.playerStatuses, res.curedStatuses, (t, tone) => this.addLog(t, tone));
+      if (removed.includes('burn')) {
+        this.syncCyberwareEffects();
+      }
     }
     if (res.statsChanged || res.inventoryChanged) {
       this.audio.playUseItem(isConsumable);
@@ -378,6 +417,123 @@ export class NeonDystopiaGame {
     if (res.statsChanged) this.renderStats();
     if (res.inventoryChanged) this.renderInventory();
     if (res.neuroBlockerGranted) this.persistCurrentSave(false);
+  }
+
+  private startTargeting(slotIdx: number): void {
+    const item = this.inventory[slotIdx];
+    if (!item || (item.category !== 'ranged' && item.category !== 'tactical')) return;
+    this.viewZOffset = 0;
+    const range = item.range ?? 6;
+    const aoeRadius = item.aoeRadius ?? 0;
+    const hostiles = getVisibleHostilesInRange(this.world, this.player, this.fov, range);
+    const defaultX = hostiles.length > 0 ? hostiles[0].x : this.player.x;
+    const defaultY = hostiles.length > 0 ? hostiles[0].y : this.player.y;
+
+    this.targeting = {
+      slotIdx,
+      item,
+      targetX: defaultX,
+      targetY: defaultY,
+      range,
+      aoeRadius,
+    };
+    this.audio.playUiToggle();
+    const actionLabel = item.category === 'ranged' ? 'fire' : 'throw';
+    this.addLog(
+      `AIMING [${item.name}]: Click / Enter to ${actionLabel} · WASD/Mouse: aim · Tab: cycle · Esc: cancel`,
+      'info'
+    );
+  }
+
+  private handleQuickAim(): void {
+    if (this.isDead) return;
+    const gunIdx = this.inventory.findIndex((it) => it.category === 'ranged' && (it.ammo ?? 0) > 0);
+    if (gunIdx !== -1) {
+      this.startTargeting(gunIdx);
+      return;
+    }
+    const toolIdx = this.inventory.findIndex((it) => it.category === 'tactical' && (it.charges ?? 1) > 0);
+    if (toolIdx !== -1) {
+      this.startTargeting(toolIdx);
+      return;
+    }
+    this.addLog(
+      'No loaded ranged weapon or tactical tool in inventory. Visit Ripperdoc Vance → [TACTICAL & RANGED].',
+      'info'
+    );
+  }
+
+  private handleTargetMove(dx: number, dy: number): void {
+    if (!this.targeting) return;
+    this.targeting.targetX = Math.max(0, Math.min(this.world.width - 1, this.targeting.targetX + dx));
+    this.targeting.targetY = Math.max(0, Math.min(this.world.height - 1, this.targeting.targetY + dy));
+  }
+
+  private handleTargetCycle(): void {
+    if (!this.targeting) return;
+    const hostiles = getVisibleHostilesInRange(this.world, this.player, this.fov, this.targeting.range);
+    if (hostiles.length === 0) return;
+    const curIdx = hostiles.findIndex((e) => e.x === this.targeting!.targetX && e.y === this.targeting!.targetY);
+    const next = hostiles[(curIdx + 1) % hostiles.length];
+    this.targeting.targetX = next.x;
+    this.targeting.targetY = next.y;
+    this.audio.playUiToggle();
+  }
+
+  private handleCanvasClick(clientX: number, clientY: number): void {
+    if (!this.targeting) return;
+    const tilePos = this.renderer.screenToTile(clientX, clientY, this.world);
+    if (!tilePos) return;
+    this.targeting.targetX = tilePos.x;
+    this.targeting.targetY = tilePos.y;
+    this.handleTargetConfirm();
+  }
+
+  private handleTargetConfirm(): void {
+    if (!this.targeting) return;
+    const { slotIdx, targetX, targetY } = this.targeting;
+    const res = executeTacticalAction(
+      this.world,
+      this.player,
+      this.inventory,
+      slotIdx,
+      targetX,
+      targetY,
+      (t, tone) => this.addLog(t, tone)
+    );
+    if (!res.executed) return;
+
+    this.targeting = null;
+    if (res.vfx) {
+      this.combatVfx.push(res.vfx);
+    }
+    if (res.rangedSfx) {
+      this.audio.playRangedShot(res.rangedSfx);
+    } else if (res.blastSfx) {
+      this.audio.playTacticalBlast(res.blastSfx);
+    }
+
+    for (const enemy of res.hitEnemies) {
+      this.bestiary.recordCombatEncounter(enemy, (t, tone) => this.addLog(t, tone));
+    }
+    for (const { enemy, cutQuality } of res.killedEnemies) {
+      if (enemy.meatDrop) {
+        this.bestiary.recordHarvest(enemy, cutQuality);
+      }
+      this.defeatedEnemyIds.push(enemy.id);
+    }
+
+    if (res.inventoryChanged) this.renderInventory();
+    if (res.killedEnemies.length > 0) this.persistCurrentSave(false);
+    this.runEnemyTurn();
+  }
+
+  private cancelTargeting(announce = false): void {
+    if (!this.targeting) return;
+    this.targeting = null;
+    if (announce) {
+      this.addLog('Targeting cancelled.', 'info');
+    }
   }
 
   private handleDropSlot(slotIdx: number): void {
@@ -415,6 +571,12 @@ export class NeonDystopiaGame {
 
   private tryMovePlayer(dx: number, dy: number): void {
     this.viewZOffset = 0;
+    if (consumeShockStun(this.playerStatuses, (t, tone) => this.addLog(t, tone))) {
+      this.audio.playHazardTick('shock');
+      this.renderStats();
+      this.runEnemyTurn();
+      return;
+    }
     const p = this.player;
     const nx = p.x + dx;
     const ny = p.y + dy;
@@ -571,10 +733,84 @@ export class NeonDystopiaGame {
 
   private runEnemyTurn(): void {
     if (this.isDead) return;
+    this.turnCount++;
     const fx = this.getCyberFx();
     const meatChanged = decayMeatTurn(this.inventory, this.world.items, (t, tone) => this.addLog(t, tone), fx);
     if (meatChanged) {
       this.renderInventory();
+    }
+
+    // Active player status effects (Acid/Poison DoT, Radiation/Burn DoT & B4 Geiger buildup)
+    const burnBefore = this.playerStatuses.burnTurns > 0;
+    const statusTick = tickPlayerStatuses(
+      this.playerStatuses,
+      this.player,
+      this.stats,
+      this.inventory,
+      fx,
+      this.turnCount,
+      (t, tone) => this.addLog(t, tone)
+    );
+    if (statusTick.damaged) {
+      if (this.godMode) {
+        this.stats.hp = this.stats.maxHp;
+      } else {
+        if (statusTick.tickedKind) {
+          this.audio.playHazardTick(statusTick.tickedKind === 'burn' ? 'steam' : statusTick.tickedKind);
+        }
+        if (statusTick.flatlined) {
+          this.audio.playPlayerHurt(true);
+          this.isDead = true;
+        }
+      }
+      this.renderStats();
+      if (this.isDead) return;
+    }
+    if (statusTick.statusChanged) {
+      if (burnBefore !== (this.playerStatuses.burnTurns > 0)) {
+        this.syncCyberwareEffects();
+      } else {
+        this.renderStats();
+      }
+    }
+
+    // Underground environmental hazards (acid puddles, electrified runoff, pulsing steam vents)
+    const pHazard = applyPlayerHazardTurn(
+      this.world,
+      this.player,
+      this.stats,
+      this.inventory,
+      fx,
+      this.turnCount,
+      (t, tone) => this.addLog(t, tone)
+    );
+    if (pHazard.damaged) {
+      if (this.godMode) {
+        this.stats.hp = this.stats.maxHp;
+      } else {
+        if (pHazard.hazardKind) this.audio.playHazardTick(pHazard.hazardKind);
+        if (pHazard.inflictStatus) {
+          const { kind, turns, source } = pHazard.inflictStatus;
+          inflictPlayerStatus(this.playerStatuses, kind, turns, source, (t, tone) => this.addLog(t, tone));
+          if (kind === 'burn') this.syncCyberwareEffects();
+        }
+        if (pHazard.flatlined) {
+          this.audio.playPlayerHurt(true);
+          this.isDead = true;
+        }
+      }
+      this.renderStats();
+      if (this.isDead) return;
+    }
+
+    const hazardKills = applyEnemyHazardTurn(this.world, this.player.z, this.turnCount, (t, tone) =>
+      this.addLog(t, tone)
+    );
+    for (const { enemy, cutQuality } of hazardKills) {
+      if (enemy.meatDrop) {
+        this.bestiary.recordHarvest(enemy, cutQuality);
+      }
+      this.defeatedEnemyIds.push(enemy.id);
     }
 
     if (this.adrenalineActiveTurns > 0) {
@@ -620,7 +856,13 @@ export class NeonDystopiaGame {
         (t, tone) => this.addLog(t, tone),
         () => this.renderStats(),
         (attacker) => this.bestiary.recordCombatEncounter(attacker, (t, tone) => this.addLog(t, tone)),
-        fx
+        fx,
+        (kind, turns, source) => {
+          if (this.godMode) return;
+          inflictPlayerStatus(this.playerStatuses, kind, turns, source, (t, tone) => this.addLog(t, tone));
+          if (kind === 'burn') this.syncCyberwareEffects();
+          else this.renderStats();
+        }
       );
       if (this.godMode && this.stats.hp < this.stats.maxHp) {
         this.stats.hp = this.stats.maxHp;
@@ -668,7 +910,11 @@ export class NeonDystopiaGame {
     const p = this.player;
     const spawn = TELEPORT_PRESETS.capsule;
     this.isDead = false;
+    this.targeting = null;
+    this.combatVfx = [];
+    this.playerStatuses = createEmptyPlayerStatuses();
     this.stats.hp = this.stats.maxHp;
+    this.syncCyberwareEffects();
     p.x = spawn.x;
     p.y = spawn.y;
     p.z = spawn.z;
@@ -752,7 +998,7 @@ export class NeonDystopiaGame {
     const fx = this.getCyberFx();
     this.fov.radius = 22 + fx.fovRadiusBonus;
     const baseMaxHp = PLAYER_ARCHETYPES[this.archetypeId]?.hp ?? 100;
-    recomputePlayerStats(this.stats, this.inventory, fx, baseMaxHp);
+    recomputePlayerStats(this.stats, this.inventory, fx, baseMaxHp, this.playerStatuses);
     if (this.playerEntity) {
       this.fov.compute(this.world, this.player.x, this.player.y, this.effectiveViewZ, this.viewZOffset === 0);
     }
@@ -808,6 +1054,8 @@ export class NeonDystopiaGame {
     this.adrenalineUsedTonight = false;
     this.sandevistanCooldown = 0;
     this.neuroBlockerTurns = 0;
+    this.playerStatuses = createEmptyPlayerStatuses();
+    this.syncCyberwareEffects();
     this.audio.playUseItem(true);
     this.modals.closeStash();
     this.renderStats();
@@ -854,7 +1102,8 @@ export class NeonDystopiaGame {
   }
 
   private purchaseOffer(idx: number): void {
-    const offer = RIPPERDOC_OFFERS[idx];
+    const list = this.modals.activeShopTab === 'tactical' ? RIPPERDOC_TACTICAL_OFFERS : RIPPERDOC_OFFERS;
+    const offer = list[idx];
     if (!offer) return;
     const ok = buyShopOffer(offer, this.inventory, this.stats, (t, tone) => this.addLog(t, tone), {
       bestiaryUnlocked: this.bestiary.unlocked,
@@ -896,6 +1145,7 @@ export class NeonDystopiaGame {
       podStash: this.podStash,
       cyberware: this.cyberware,
       neuroBlockerTurns: this.neuroBlockerTurns,
+      playerStatuses: this.playerStatuses,
     });
     this.saves.saveGame(snap);
     if (announce) {
@@ -934,12 +1184,17 @@ export class NeonDystopiaGame {
     this.adrenalineActiveTurns = 0;
     this.adrenalineUsedTonight = false;
     this.neuroBlockerTurns = slot.neuroBlockerTurns ?? 0;
+    this.playerStatuses = slot.playerStatuses
+      ? { ...slot.playerStatuses }
+      : createEmptyPlayerStatuses();
     this.contracts.active = { ...slot.activeContract };
     this.fov.enabled = slot.fovEnabled ?? true;
     this.rain.enabled = slot.rainEnabled ?? true;
     this.bestiary.loadState(slot.bestiaryUnlocked ?? false, slot.bestiaryProgress);
     this.modals.syncBestiaryButton();
     this.isDead = this.stats.hp <= 0;
+    this.targeting = null;
+    this.combatVfx = [];
 
     const p = this.player;
     p.x = Math.max(0, Math.min(this.world.width - 1, slot.playerPos.x));
@@ -979,9 +1234,12 @@ export class NeonDystopiaGame {
     this.adrenalineActiveTurns = 0;
     this.adrenalineUsedTonight = false;
     this.neuroBlockerTurns = 0;
+    this.playerStatuses = createEmptyPlayerStatuses();
     this.contracts = new ContractSystem(0);
     this.bestiary.reset();
     this.isDead = false;
+    this.targeting = null;
+    this.combatVfx = [];
     this.viewZOffset = 0;
     this.turnsSinceSave = 0;
     this.logs = [];
@@ -1022,10 +1280,13 @@ export class NeonDystopiaGame {
     this.adrenalineActiveTurns = 0;
     this.adrenalineUsedTonight = false;
     this.neuroBlockerTurns = 0;
+    this.playerStatuses = createEmptyPlayerStatuses();
     this.contracts = new ContractSystem(0);
     this.bestiary.reset();
     this.modals.syncBestiaryButton();
     this.isDead = false;
+    this.targeting = null;
+    this.combatVfx = [];
     this.logs = [];
 
     const p = this.player;
@@ -1088,8 +1349,9 @@ export class NeonDystopiaGame {
       },
       restoreFullHp: () => {
         this.isDead = false;
+        this.playerStatuses = createEmptyPlayerStatuses();
         this.stats.hp = this.stats.maxHp;
-        this.renderStats();
+        this.syncCyberwareEffects();
       },
       toggleFov: () => {
         this.fov.enabled = !this.fov.enabled;
@@ -1116,6 +1378,13 @@ export class NeonDystopiaGame {
     this.traffic.update(this.world, this.player, dt);
     this.npcs.updateAmbient(this.world, this.traffic, dt);
 
+    for (let i = this.combatVfx.length - 1; i >= 0; i--) {
+      this.combatVfx[i].life -= dt;
+      if (this.combatVfx[i].life <= 0) {
+        this.combatVfx.splice(i, 1);
+      }
+    }
+
     const bounds = this.renderer.updateCamera(this.player.x, this.player.y, this.world);
     const vp = this.renderer.getViewportSize();
     this.rain.update(dt, vp.camX, vp.camY);
@@ -1133,7 +1402,11 @@ export class NeonDystopiaGame {
       this.elapsedSec,
       this.rain,
       fx.thermalRange,
-      fx.humanityState === 'cyberpsycho' && !fx.neuroBlockerActive
+      fx.humanityState === 'cyberpsycho' && !fx.neuroBlockerActive,
+      this.targeting,
+      this.combatVfx,
+      this.turnCount,
+      this.playerStatuses
     );
 
     if (this.hoverTile) {
@@ -1148,7 +1421,7 @@ export class NeonDystopiaGame {
           this.hoverTile.y,
           vz
         );
-        this.hud.renderMouseview(info, fx.gourmetScanner, this.contracts.active);
+        this.hud.renderMouseview(info, fx.gourmetScanner, this.contracts.active, this.turnCount);
       }
     }
 
@@ -1178,7 +1451,8 @@ export class NeonDystopiaGame {
         activeTurns: this.sandevistanActiveTurns,
         cooldown: this.sandevistanCooldown,
       },
-      this.neuroBlockerTurns
+      this.neuroBlockerTurns,
+      this.playerStatuses
     );
   }
 

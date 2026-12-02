@@ -7,6 +7,7 @@ import {
   PlayerArchetype,
   PlayerArchetypeId,
   PlayerStats,
+  PlayerStatusState,
   SaveSlotData,
   WorldData,
 } from '../types';
@@ -104,6 +105,7 @@ export interface SaveSnapshotInput {
   podStash?: Item[];
   cyberware?: InstalledCyberware;
   neuroBlockerTurns?: number;
+  playerStatuses?: PlayerStatusState;
 }
 
 export class SaveSystem {
@@ -217,6 +219,7 @@ export class SaveSystem {
       podStash: (input.podStash ?? []).map(cloneItem),
       cyberware: input.cyberware ? { ...input.cyberware } : {},
       neuroBlockerTurns: input.neuroBlockerTurns ?? 0,
+      playerStatuses: input.playerStatuses ? { ...input.playerStatuses } : { acidTurns: 0, shockTurns: 0, burnTurns: 0 },
     };
   }
 }

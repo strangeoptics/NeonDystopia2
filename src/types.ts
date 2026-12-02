@@ -22,7 +22,10 @@ export type TileKind =
   | 'stash'
   | 'railing'
   | 'neon_sign'
-  | 'hvac';
+  | 'hvac'
+  | 'hazard_acid'
+  | 'hazard_shock'
+  | 'hazard_steam';
 
 export interface RGB {
   r: number;
@@ -91,6 +94,15 @@ export interface Entity {
   restaurantId?: string;
   vendorShop?: boolean;
   hitFlash?: number;
+  /** True for drones, cyborgs, and bio-cybernetic horrors (extra vulnerable to EMP/Taser) */
+  cybernetic?: boolean;
+  /** Tactical status effect durations (turns remaining) */
+  stunnedTurns?: number;
+  frozenTurns?: number;
+  blindedTurns?: number;
+  nettedTurns?: number;
+  /** Optional status effect inflicted on player when this enemy lands a melee hit */
+  onHitStatus?: { kind: PlayerStatusKind; turns: number; chance: number };
 }
 
 export type VehicleKind = 'taxi' | 'cruiser' | 'truck' | 'bike' | 'train';
@@ -114,10 +126,30 @@ export interface Vehicle {
   trimColor: RGB;
 }
 
-export type ItemCategory = 'consumable' | 'weapon' | 'armor' | 'currency' | 'keycard' | 'meat' | 'cooler' | 'junk';
+export type ItemCategory =
+  | 'consumable'
+  | 'weapon'
+  | 'ranged'
+  | 'tactical'
+  | 'ammo'
+  | 'armor'
+  | 'currency'
+  | 'keycard'
+  | 'meat'
+  | 'cooler'
+  | 'junk';
 
 export type WeaponCutStyle = 'blunt' | 'standard' | 'precision' | 'thermal';
 export type CutQuality = 'mangled' | 'standard' | 'clean' | 'seared';
+export type TacticalToolKind = 'emp' | 'flashbang' | 'cryo';
+export type RangedWeaponKind = 'taser' | 'harpoon';
+export type PlayerStatusKind = 'acid' | 'shock' | 'burn';
+
+export interface PlayerStatusState {
+  acidTurns: number;
+  shockTurns: number;
+  burnTurns: number;
+}
 
 export interface Item {
   id: string;
@@ -133,10 +165,25 @@ export interface Item {
   equipped?: boolean;
   /** Weapon harvesting style (determines meat cut quality) */
   cutStyle?: WeaponCutStyle;
+  /** Tactical throwable tool metadata */
+  tacticalKind?: TacticalToolKind;
+  charges?: number;
+  maxCharges?: number;
+  aoeRadius?: number;
+  /** Ranged weapon metadata */
+  rangedKind?: RangedWeaponKind;
+  range?: number;
+  ammo?: number;
+  maxAmmo?: number;
+  rangedDamage?: number;
+  /** Ammo pack reload amount */
+  ammoAmount?: number;
   /** Cooling gear decay multiplier (e.g. 0.5 = 50% slower freshness decay) */
   decayMultiplier?: number;
   /** Neuro-Blocker duration in turns (suppresses Cyberpsycho penalty & glitches) */
   neuroBlockerTurns?: number;
+  /** Player status effects cured when this consumable is used */
+  curesStatuses?: PlayerStatusKind[];
   /** Harvested sashimi meat metadata */
   freshness?: number;
   maxFreshness?: number;
@@ -144,6 +191,30 @@ export interface Item {
   cutQuality?: CutQuality;
   baseMeatValue?: number;
   meatTier?: 1 | 2 | 3;
+  /** Set when meat was chilled by a Cryo-Capsule for slower decay */
+  cryoChilled?: boolean;
+}
+
+export interface TargetingState {
+  slotIdx: number;
+  item: Item;
+  targetX: number;
+  targetY: number;
+  range: number;
+  aoeRadius: number;
+}
+
+export interface CombatVfx {
+  kind: 'beam' | 'blast';
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  z: number;
+  radius: number;
+  color: RGB;
+  life: number;
+  maxLife: number;
 }
 
 export interface ContractSpec {
@@ -258,6 +329,8 @@ export interface SaveSlotData {
   cyberware?: InstalledCyberware;
   /** Remaining turns of active Neuro-Blocker suppression */
   neuroBlockerTurns?: number;
+  /** Active player status effects (Acid/Poison, Shock/Stun, Radiation/Burn) */
+  playerStatuses?: PlayerStatusState;
 }
 
 export interface PlayerStats {

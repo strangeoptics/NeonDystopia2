@@ -1,6 +1,6 @@
 import { spawnCredchip } from '../data/items';
 import { FovSystem } from '../fov';
-import { Entity, Item, LogFn, PlayerStats, WorldData } from '../types';
+import { Entity, Item, LogFn, PlayerStats, PlayerStatusKind, WorldData } from '../types';
 import { CyberwareEffects } from './cyberwareSystem';
 import { calculateMeatValue, createMeatItem, CUT_QUALITY_META, getCutQualityForWeapon } from './sashimiSystem';
 import { TrafficSystem } from './trafficSystem';
@@ -53,13 +53,15 @@ export class NpcSystem {
 
       if (enemy.meatDrop) {
         const cutQuality = cyberFx?.alwaysCleanCut ? 'clean' : getCutQualityForWeapon(equippedWeapon);
-        const meatItem = createMeatItem(enemy, cutQuality, Boolean(cyberFx?.cleanCutSlowDecay));
+        const wasFrozen = (enemy.frozenTurns ?? 0) > 0;
+        const meatItem = createMeatItem(enemy, cutQuality, Boolean(cyberFx?.cleanCutSlowDecay), wasFrozen);
         if (meatItem) {
           world.items.push({ x: enemy.x, y: enemy.y, z: enemy.z, item: meatItem });
           const cutLabel = CUT_QUALITY_META[cutQuality].label;
           const estVal = calculateMeatValue(meatItem);
+          const chillTag = wasFrozen ? ' · Cryo-Chilled' : '';
           log(
-            `${isCrit ? 'CRITICAL! ' : ''}Harvested ${meatItem.name} [${cutLabel}, 100% Fresh, ~${estVal}₵]!`,
+            `${isCrit ? 'CRITICAL! ' : ''}Harvested ${meatItem.name} [${cutLabel}${chillTag}, 100% Fresh, ~${estVal}₵]!`,
             'highlight'
           );
           return enemy.id;
@@ -104,16 +106,61 @@ export class NpcSystem {
     log: LogFn,
     onStatsChanged: () => void,
     onEnemyAttack?: (attacker: Entity) => void,
-    cyberFx?: CyberwareEffects
+    cyberFx?: CyberwareEffects,
+    onInflictStatus?: (kind: PlayerStatusKind, turns: number, source: string) => void
   ): boolean {
     for (const ent of world.entities) {
       if (!ent.hostile || ent.z !== player.z) continue;
+
+      // Tick tactical status effects (even if enemy is briefly outside aggro range)
+      const isStunned = (ent.stunnedTurns ?? 0) > 0;
+      const isFrozen = (ent.frozenTurns ?? 0) > 0;
+      const isBlinded = (ent.blindedTurns ?? 0) > 0;
+      const isNetted = (ent.nettedTurns ?? 0) > 0;
+
+      if (isStunned) ent.stunnedTurns = Math.max(0, (ent.stunnedTurns ?? 0) - 1);
+      if (isFrozen) ent.frozenTurns = Math.max(0, (ent.frozenTurns ?? 0) - 1);
+      if (isBlinded) ent.blindedTurns = Math.max(0, (ent.blindedTurns ?? 0) - 1);
+      if (isNetted) ent.nettedTurns = Math.max(0, (ent.nettedTurns ?? 0) - 1);
+
+      if (isStunned || isFrozen) {
+        continue;
+      }
+
       const dist = Math.hypot(player.x - ent.x, player.y - ent.y);
       const aggro = ent.aggroRange ?? 8;
       if (dist > aggro) continue;
 
       const isSeen = fov.getVisibility(ent.z, ent.x, ent.y) === 2 || dist <= 2.2;
       if (!isSeen) continue;
+
+      // Blinded enemies stumble randomly instead of chasing or attacking the player
+      if (isBlinded) {
+        if (!isNetted) {
+          const randDirs = [
+            [0, -1],
+            [0, 1],
+            [-1, 0],
+            [1, 0],
+          ];
+          const [rx, ry] = randDirs[Math.floor(Math.random() * randDirs.length)];
+          const nx = ent.x + rx;
+          const ny = ent.y + ry;
+          if (
+            nx >= 0 &&
+            ny >= 0 &&
+            nx < world.width &&
+            ny < world.height &&
+            world.tiles[ent.z][ny][nx].walkable &&
+            !traffic.isOccupiedByVehicle(world, nx, ny, ent.z) &&
+            !world.entities.some((o) => o.z === ent.z && o.x === nx && o.y === ny)
+          ) {
+            ent.x = nx;
+            ent.y = ny;
+          }
+        }
+        continue;
+      }
 
       // Tactical Bait AI: Underground creatures (meatDrop) are lured by dropped meat on the floor!
       if (ent.meatDrop) {
@@ -176,7 +223,15 @@ export class NpcSystem {
           return true;
         } else {
           log(`${ent.name} strikes you for ${dmg} dmg! (${stats.hp}/${stats.maxHp} HP)`, 'danger');
+          if (ent.onHitStatus && onInflictStatus && Math.random() < ent.onHitStatus.chance) {
+            onInflictStatus(ent.onHitStatus.kind, ent.onHitStatus.turns, ent.name);
+          }
         }
+        continue;
+      }
+
+      // Netted enemies cannot move (they can still attack if adjacent above)
+      if (isNetted) {
         continue;
       }
 

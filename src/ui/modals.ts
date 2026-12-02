@@ -4,7 +4,7 @@ import { computeCyberwareEffects, MAX_HUMANITY } from '../systems/cyberwareSyste
 import { MAX_STASH_SLOTS } from '../systems/homebaseSystem';
 import { CUT_QUALITY_META } from '../systems/sashimiSystem';
 import { PLAYER_ARCHETYPES, TELEPORT_PRESETS } from '../systems/saveSystem';
-import { getOfferDisplayName, RIPPERDOC_OFFERS } from '../systems/shopSystem';
+import { getOfferDisplayName, RIPPERDOC_OFFERS, RIPPERDOC_TACTICAL_OFFERS } from '../systems/shopSystem';
 import { CyberwareId, CyberwareSlot, InstalledCyberware, Item, PlayerArchetypeId, PlayerStats, SaveSlotData } from '../types';
 import { escapeHtml } from './escapeHtml';
 
@@ -55,10 +55,11 @@ export class GameModals {
   private shopGearView: HTMLElement;
   private shopCyberView: HTMLElement;
   private shopTabGear: HTMLElement;
+  private shopTabTactical: HTMLElement | null;
   private shopTabCyber: HTMLElement;
   private cyberSummary: HTMLElement;
   private cyberList: HTMLElement;
-  private shopActiveTab: 'gear' | 'cyberware' = 'gear';
+  private shopActiveTab: 'gear' | 'tactical' | 'cyberware' = 'gear';
   private savesModal: HTMLElement;
   private savesList: HTMLElement;
   private devModal: HTMLElement;
@@ -86,6 +87,7 @@ export class GameModals {
     this.shopGearView = document.getElementById('shop-gear-view') as HTMLElement;
     this.shopCyberView = document.getElementById('shop-cyber-view') as HTMLElement;
     this.shopTabGear = document.getElementById('shop-tab-gear') as HTMLElement;
+    this.shopTabTactical = document.getElementById('shop-tab-tactical');
     this.shopTabCyber = document.getElementById('shop-tab-cyberware') as HTMLElement;
     this.cyberSummary = document.getElementById('cyber-summary') as HTMLElement;
     this.cyberList = document.getElementById('cyber-list') as HTMLElement;
@@ -108,6 +110,7 @@ export class GameModals {
 
     document.getElementById('shop-close-btn')?.addEventListener('click', () => this.closeShop());
     this.shopTabGear.addEventListener('click', () => this.setShopTab('gear'));
+    this.shopTabTactical?.addEventListener('click', () => this.setShopTab('tactical'));
     this.shopTabCyber.addEventListener('click', () => this.setShopTab('cyberware'));
     document.getElementById('open-saves-btn')?.addEventListener('click', () => this.openSaves());
     document.getElementById('saves-close-btn')?.addEventListener('click', () => this.closeSaves());
@@ -174,14 +177,19 @@ export class GameModals {
     this.shopModal.classList.remove('hidden');
   }
 
-  public setShopTab(tab: 'gear' | 'cyberware'): void {
+  public get activeShopTab(): 'gear' | 'tactical' | 'cyberware' {
+    return this.shopActiveTab;
+  }
+
+  public setShopTab(tab: 'gear' | 'tactical' | 'cyberware'): void {
     this.shopActiveTab = tab;
-    const isGear = tab === 'gear';
-    this.shopTabGear.classList.toggle('active', isGear);
-    this.shopTabCyber.classList.toggle('active', !isGear);
-    this.shopGearView.classList.toggle('hidden', !isGear);
-    this.shopCyberView.classList.toggle('hidden', isGear);
-    if (isGear) {
+    const isCyber = tab === 'cyberware';
+    this.shopTabGear.classList.toggle('active', tab === 'gear');
+    this.shopTabTactical?.classList.toggle('active', tab === 'tactical');
+    this.shopTabCyber.classList.toggle('active', isCyber);
+    this.shopGearView.classList.toggle('hidden', isCyber);
+    this.shopCyberView.classList.toggle('hidden', !isCyber);
+    if (!isCyber) {
       this.renderShop();
     } else {
       this.renderCyberware();
@@ -270,7 +278,8 @@ export class GameModals {
   public renderShop(): void {
     this.shopList.innerHTML = '';
     const bestiaryOwned = this.cb.isBestiaryUnlocked();
-    RIPPERDOC_OFFERS.forEach((offer, idx) => {
+    const offers = this.shopActiveTab === 'tactical' ? RIPPERDOC_TACTICAL_OFFERS : RIPPERDOC_OFFERS;
+    offers.forEach((offer, idx) => {
       const owned = Boolean(offer.unlocksBestiary && bestiaryOwned);
       const row = document.createElement('div');
       row.className = `shop-row${owned ? ' owned' : ''}`;

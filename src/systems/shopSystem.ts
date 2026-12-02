@@ -1,6 +1,6 @@
 import { createItem, ITEM_TEMPLATES, ItemTemplateId } from '../data/items';
 import { Item, LogFn, PlayerStats } from '../types';
-import { MAX_INVENTORY_SLOTS } from './inventorySystem';
+import { addItemToInventory } from './inventorySystem';
 
 export interface ShopOffer {
   id: string;
@@ -18,6 +18,8 @@ export interface ShopPurchaseContext {
 
 export const RIPPERDOC_OFFERS: ShopOffer[] = [
   { id: 'buy-stim', templateId: 'synth_stim', price: 15, tag: '+25 HP' },
+  { id: 'buy-antitox', templateId: 'antitox_stim', price: 22, tag: '+35 HP · Cure Acid/Shock' },
+  { id: 'buy-rad-cleanse', templateId: 'rad_cleanse', price: 24, tag: '+20 HP · Cure Rad/Acid' },
   { id: 'buy-neuro', templateId: 'neuro_blocker', price: 20, tag: 'Suppress PSY 60t' },
   {
     id: 'buy-bestiary',
@@ -30,6 +32,15 @@ export const RIPPERDOC_OFFERS: ShopOffer[] = [
   { id: 'buy-monowire', templateId: 'monowire_blade', price: 65, tag: '+5 ATK · Clean' },
   { id: 'buy-cryo', templateId: 'cryo_case', price: 120, tag: '-80% Decay' },
   { id: 'buy-katana', templateId: 'thermal_katana', price: 145, tag: '+6 ATK · Seared' },
+];
+
+export const RIPPERDOC_TACTICAL_OFFERS: ShopOffer[] = [
+  { id: 'buy-emp', templateId: 'emp_grenade', price: 22, tag: 'x2 · Stun Cyber 5t' },
+  { id: 'buy-flash', templateId: 'flashbang', price: 18, tag: 'x2 · Blind AoE 4t' },
+  { id: 'buy-cryo-cap', templateId: 'cryo_capsule', price: 28, tag: 'x2 · Freeze + Chill' },
+  { id: 'buy-taser', templateId: 'taser_pistol', price: 55, tag: '6 Ammo · Stun 2t' },
+  { id: 'buy-harpoon', templateId: 'harpoon_net', price: 75, tag: '4 Ammo · Net 4t' },
+  { id: 'buy-ammo', templateId: 'ammo_cell', price: 16, tag: '+4 Ranged Ammo' },
 ];
 
 export function getOfferDisplayName(offer: ShopOffer): string {
@@ -68,14 +79,14 @@ export function buyShopOffer(
     log(`Not enough Cryptos for ${displayName} (need ${offer.price}₵, you have ${stats.cryptos}₵).`, 'danger');
     return false;
   }
-  if (inventory.length >= MAX_INVENTORY_SLOTS) {
-    log(`Your inventory is full (max ${MAX_INVENTORY_SLOTS} items). Drop something first.`, 'danger');
+
+  const bought = createItem(offer.templateId);
+  const added = addItemToInventory(bought, inventory, log);
+  if (!added) {
     return false;
   }
 
   stats.cryptos -= offer.price;
-  const bought = createItem(offer.templateId);
-  inventory.push(bought);
   log(`Purchased ${bought.name} for ${offer.price}₵!`, 'highlight');
   return true;
 }

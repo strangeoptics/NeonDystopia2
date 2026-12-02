@@ -889,6 +889,9 @@ export function buildSurfaceWorld(): {
     spawnCredchip(25, 62, 12, 0, 'Encrypted Credchip (25 Cryptos)', 'A high-limit arcade payout chip worth 25 Cryptos.'),
     spawnItem('corp_shard', 89, 14, 0),
     spawnItem('street_stimpack', 9, 48, 0),
+    spawnItem('taser_pistol', 42, 48, 0),
+    spawnItem('emp_grenade', 64, 15, 0),
+    spawnItem('flashbang', 15, 18, 2),
   ];
 
   return { tiles, lights, entities, vehicles, items };
