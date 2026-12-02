@@ -1,8 +1,33 @@
 import { FovSystem, Visibility } from './fov';
-import { shadeColor, TileLight, ViewportBounds } from './lighting';
+import { LightingSystem, shadeColor, ViewportBounds } from './lighting';
 import { RainSystem } from './rain';
 import { Entity, RGB, Tile, Vehicle, WorldData, WorldItem } from './types';
 import { GROUND_Z } from './world/tiles';
+
+const LUT_LEN = 10;
+const makeDepthLut = (base: number): number[] =>
+  Array.from({ length: LUT_LEN }, (_, d) => (d <= 0 ? 1.0 : Math.pow(base, d)));
+const depthLut = (lut: number[], delta: number): number =>
+  delta <= 0 ? lut[0] : delta < LUT_LEN ? lut[delta] : lut[LUT_LEN - 1];
+
+const LUT_EXPLORED = makeDepthLut(0.62);
+const LUT_GLOW = makeDepthLut(0.55);
+const LUT_OVERHEAD_NEON = makeDepthLut(0.86);
+const LUT_NEON_SIGN = makeDepthLut(0.65);
+const LUT_RAIN = makeDepthLut(0.66);
+
+interface QueuedNeon {
+  glyph: string;
+  px: number;
+  py: number;
+  css: string;
+  blur: number;
+}
+
+interface RainBucket {
+  css: string;
+  coords: number[]; // flat [x0, y0, x1, y1, ...]
+}
 
 export interface CellInspection {
   x: number;
@@ -28,6 +53,14 @@ export class AsciiRenderer {
   private camX = 0;
   private camY = 0;
 
+  // Reusable per-frame caches to avoid GC allocations
+  private entityMap = new Map<number, Entity>();
+  private itemMap = new Map<number, WorldItem>();
+  private vehicleMap = new Map<number, Vehicle>();
+  private rainZCache = new Uint8Array(56 * 32);
+  private neonQueue: QueuedNeon[] = [];
+  private rainBuckets = new Map<number, RainBucket>();
+
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     const ctx = canvas.getContext('2d');
@@ -47,6 +80,7 @@ export class AsciiRenderer {
 
     this.viewCols = Math.min(worldWidth, Math.max(24, Math.floor(rect.width / this.cellW)));
     this.viewRows = Math.min(worldHeight, Math.max(16, Math.floor(rect.height / this.cellH)));
+    this.rainZCache = new Uint8Array(this.viewCols * this.viewRows);
 
     const canvasW = this.cellW * this.viewCols;
     const canvasH = this.cellH * this.viewRows;
@@ -57,6 +91,10 @@ export class AsciiRenderer {
     this.canvas.height = Math.round(canvasH * dpr);
 
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const fontSize = Math.round(this.cellH * 0.9);
+    this.ctx.font = `bold ${fontSize}px Consolas, "Cascadia Mono", "DejaVu Sans Mono", "Courier New", monospace`;
+    this.ctx.textAlign = 'center';
+    this.ctx.textBaseline = 'middle';
   }
 
   public getViewportSize(): { cols: number; rows: number; camX: number; camY: number } {
@@ -97,7 +135,7 @@ export class AsciiRenderer {
 
   public inspectCell(
     world: WorldData,
-    lightMap: TileLight[][][],
+    lighting: LightingSystem,
     fov: FovSystem,
     x: number,
     y: number,
@@ -113,8 +151,7 @@ export class AsciiRenderer {
     }
 
     const tile = world.tiles[foundZ][y][x];
-    const light = lightMap[foundZ]?.[y]?.[x];
-    if (!light) return null;
+    const lightLevel = lighting.data[lighting.offset(foundZ, x, y) + 3];
 
     const visibility = fov.getVisibility(foundZ, x, y);
     let overheadSign: { tile: Tile; z: number; floorsAbove: number } | undefined;
@@ -151,13 +188,13 @@ export class AsciiRenderer {
       item,
       entity,
       vehicle,
-      lightLevel: light.level,
+      lightLevel,
     };
   }
 
   private shadeExplored(base: RGB, depthDelta: number): string {
     const lum = base.r * 0.299 + base.g * 0.587 + base.b * 0.114;
-    const depthFactor = depthDelta <= 0 ? 1.0 : Math.pow(0.62, depthDelta);
+    const depthFactor = depthLut(LUT_EXPLORED, depthDelta);
     const r = Math.round(Math.min(255, lum * 0.24 * depthFactor));
     const g = Math.round(Math.min(255, lum * 0.28 * depthFactor));
     const b = Math.round(Math.min(255, lum * 0.36 * depthFactor));
@@ -347,7 +384,7 @@ export class AsciiRenderer {
 
   public render(
     world: WorldData,
-    lightMap: TileLight[][][],
+    lighting: LightingSystem,
     fov: FovSystem,
     viewZ: number,
     hoverTile: { x: number; y: number } | null,
@@ -357,33 +394,70 @@ export class AsciiRenderer {
     const ctx = this.ctx;
     const totalW = this.viewCols * this.cellW;
     const totalH = this.viewRows * this.cellH;
+    const wWidth = world.width;
+    const wHeight = world.height;
+    const planeCells = wWidth * wHeight;
+    const lData = lighting.data;
 
     ctx.fillStyle = '#000000';
     ctx.fillRect(0, 0, totalW, totalH);
 
-    const fontSize = Math.round(this.cellH * 0.9);
-    ctx.font = `bold ${fontSize}px Consolas, "Cascadia Mono", "DejaVu Sans Mono", "Courier New", monospace`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
+    // Populate reusable numeric spatial maps (only visible Z-slice & viewport)
+    const minZ = viewZ < GROUND_Z ? viewZ : GROUND_Z;
+    const maxX = this.camX + this.viewCols - 1;
+    const maxY = this.camY + this.viewRows - 1;
 
-    const entityByKey = new Map<string, Entity>();
-    for (const ent of world.entities) {
-      entityByKey.set(`${ent.z},${ent.x},${ent.y}`, ent);
+    this.entityMap.clear();
+    for (let i = 0; i < world.entities.length; i++) {
+      const ent = world.entities[i];
+      if (ent.z < minZ || ent.z > viewZ) continue;
+      if (ent.x < this.camX || ent.x > maxX || ent.y < this.camY || ent.y > maxY) continue;
+      this.entityMap.set(ent.z * planeCells + ent.y * wWidth + ent.x, ent);
     }
 
-    const itemByKey = new Map<string, WorldItem>();
-    for (const it of world.items) {
-      itemByKey.set(`${it.z},${it.x},${it.y}`, it);
+    this.itemMap.clear();
+    for (let i = 0; i < world.items.length; i++) {
+      const it = world.items[i];
+      if (it.z < minZ || it.z > viewZ) continue;
+      if (it.x < this.camX || it.x > maxX || it.y < this.camY || it.y > maxY) continue;
+      this.itemMap.set(it.z * planeCells + it.y * wWidth + it.x, it);
     }
+
+    this.vehicleMap.clear();
+    for (let i = 0; i < world.vehicles.length; i++) {
+      const car = world.vehicles[i];
+      if (car.z < minZ || car.z > viewZ) continue;
+      const vx = Math.round(car.x);
+      const vy = Math.round(car.y);
+      if (vx + car.width <= this.camX || vx > maxX || vy + car.height <= this.camY || vy > maxY) continue;
+      const x0 = Math.max(this.camX, vx);
+      const x1 = Math.min(maxX, vx + car.width - 1);
+      const y0 = Math.max(this.camY, vy);
+      const y1 = Math.min(maxY, vy + car.height - 1);
+      const zOff = car.z * planeCells;
+      for (let cy = y0; cy <= y1; cy++) {
+        const rowOff = zOff + cy * wWidth;
+        for (let cx = x0; cx <= x1; cx++) {
+          this.vehicleMap.set(rowOff + cx, car);
+        }
+      }
+    }
+
+    const rainEnabled = Boolean(rain && rain.enabled);
+    if (rainEnabled) {
+      this.rainZCache.fill(255);
+    }
+    let neonCount = 0;
 
     for (let row = 0; row < this.viewRows; row++) {
       const y = this.camY + row;
-      if (y >= world.height) continue;
+      if (y >= wHeight) continue;
       const py = row * this.cellH + this.cellH * 0.52;
+      const rainRowOff = row * this.viewCols;
 
       for (let col = 0; col < this.viewCols; col++) {
         const x = this.camX + col;
-        if (x >= world.width) continue;
+        if (x >= wWidth) continue;
         const px = col * this.cellW + this.cellW * 0.5;
 
         let foundZ = 0;
@@ -396,9 +470,6 @@ export class AsciiRenderer {
 
         const depthDelta = viewZ - foundZ;
         const tile = world.tiles[foundZ][y][x];
-        const light = lightMap[foundZ]?.[y]?.[x];
-        if (!light) continue;
-
         const vis = fov.getVisibility(foundZ, x, y);
         if (vis === 0) {
           continue; // Unexplored darkness
@@ -415,48 +486,53 @@ export class AsciiRenderer {
           continue;
         }
 
+        if (rainEnabled && !tile.indoor) {
+          this.rainZCache[rainRowOff + col] = foundZ;
+        }
+
+        const lOff = lighting.offset(foundZ, x, y);
+        const lr = lData[lOff];
+        const lg = lData[lOff + 1];
+        const lb = lData[lOff + 2];
+        const lLevel = lData[lOff + 3];
+
         // Render tile background (e.g. dark tarmac asphalt) shaded by light & Z-depth
         if (tile.bg) {
-          ctx.fillStyle = shadeColor(tile.bg, light, depthDelta, false);
+          ctx.fillStyle = shadeColor(tile.bg, lr, lg, lb, depthDelta, false);
           ctx.fillRect(col * this.cellW, row * this.cellH, this.cellW, this.cellH);
         }
 
         // Warm streetlight / neon pool glow on outdoor ground
         if (tile.kind === 'sidewalk' || tile.kind === 'asphalt' || tile.kind === 'streetlamp') {
-          const glow = Math.max(0, light.level - 0.34);
+          const glow = Math.max(0, lLevel - 0.34);
           if (glow > 0.02) {
-            const depthAtten = depthDelta <= 0 ? 1.0 : Math.pow(0.55, depthDelta);
+            const depthAtten = depthLut(LUT_GLOW, depthDelta);
             const alpha = Math.min(0.18, glow * 0.16 * depthAtten);
-            const gr = Math.min(255, Math.round(light.r * 215));
-            const gg = Math.min(255, Math.round(light.g * 205));
-            const gb = Math.min(255, Math.round(light.b * 185));
+            const gr = Math.min(255, Math.round(lr * 215));
+            const gg = Math.min(255, Math.round(lg * 205));
+            const gb = Math.min(255, Math.round(lb * 185));
             ctx.fillStyle = `rgba(${gr}, ${gg}, ${gb}, ${alpha.toFixed(3)})`;
             ctx.fillRect(col * this.cellW, row * this.cellH, this.cellW, this.cellH);
           }
         }
 
-        // Render vehicles
-        let rendered = false;
-        for (const car of world.vehicles) {
-          if (car.z !== foundZ) continue;
-          const vx = Math.round(car.x);
-          const vy = Math.round(car.y);
-          if (x >= vx && x < vx + car.width && y >= vy && y < vy + car.height) {
-            const part = this.getVehicleCell(car, x - vx, y - vy, timeSec);
-            if (part.bg) {
-              ctx.fillStyle = shadeColor(part.bg, light, depthDelta, false);
-              ctx.fillRect(col * this.cellW, row * this.cellH, this.cellW, this.cellH);
-            }
-            ctx.fillStyle = shadeColor(part.color, light, depthDelta, Boolean(part.emissive));
-            ctx.fillText(part.glyph, px, py);
-            rendered = true;
-            break;
-          }
-        }
-        if (rendered) continue;
+        const cellKey = foundZ * planeCells + y * wWidth + x;
 
-        // Render entities
-        const ent = entityByKey.get(`${foundZ},${x},${y}`);
+        // Render vehicles (O(1) spatial lookup)
+        const car = this.vehicleMap.get(cellKey);
+        if (car) {
+          const part = this.getVehicleCell(car, x - Math.round(car.x), y - Math.round(car.y), timeSec);
+          if (part.bg) {
+            ctx.fillStyle = shadeColor(part.bg, lr, lg, lb, depthDelta, false);
+            ctx.fillRect(col * this.cellW, row * this.cellH, this.cellW, this.cellH);
+          }
+          ctx.fillStyle = shadeColor(part.color, lr, lg, lb, depthDelta, Boolean(part.emissive));
+          ctx.fillText(part.glyph, px, py);
+          continue;
+        }
+
+        // Render entities (O(1) spatial lookup)
+        const ent = this.entityMap.get(cellKey);
         if (ent) {
           const isPlayer = ent.kind === 'player';
           if (ent.hitFlash && ent.hitFlash > 0) {
@@ -464,16 +540,16 @@ export class AsciiRenderer {
             ctx.fillRect(col * this.cellW, row * this.cellH, this.cellW, this.cellH);
             ctx.fillStyle = '#ffffff';
           } else {
-            ctx.fillStyle = shadeColor(ent.fg, light, depthDelta, isPlayer || Boolean(ent.hostile && depthDelta === 0));
+            ctx.fillStyle = shadeColor(ent.fg, lr, lg, lb, depthDelta, isPlayer || Boolean(ent.hostile && depthDelta === 0));
           }
           ctx.fillText(ent.glyph, px, py);
           continue;
         }
 
-        // Render ground items
-        const worldItem = itemByKey.get(`${foundZ},${x},${y}`);
+        // Render ground items (O(1) spatial lookup)
+        const worldItem = this.itemMap.get(cellKey);
         if (worldItem) {
-          ctx.fillStyle = shadeColor(worldItem.item.fg, light, depthDelta, depthDelta === 0);
+          ctx.fillStyle = shadeColor(worldItem.item.fg, lr, lg, lb, depthDelta, depthDelta === 0);
           ctx.fillText(worldItem.item.glyph, px, py);
           continue;
         }
@@ -493,24 +569,28 @@ export class AsciiRenderer {
           }
 
           if (overheadNeon) {
-            const upAtten = Math.pow(0.86, overheadNeon.delta);
+            const upAtten = depthLut(LUT_OVERHEAD_NEON, overheadNeon.delta);
             const nr = Math.round(overheadNeon.tile.fg.r * upAtten);
             const ng = Math.round(overheadNeon.tile.fg.g * upAtten);
             const nb = Math.round(overheadNeon.tile.fg.b * upAtten);
             ctx.fillStyle = `rgba(${nr}, ${ng}, ${nb}, ${(0.18 * upAtten).toFixed(3)})`;
             ctx.fillRect(col * this.cellW, row * this.cellH, this.cellW, this.cellH);
             const neonCss = `rgb(${nr}, ${ng}, ${nb})`;
-            ctx.save();
-            ctx.shadowColor = neonCss;
-            ctx.shadowBlur = 7;
-            ctx.fillStyle = neonCss;
-            ctx.fillText(overheadNeon.tile.glyph, px, py);
-            ctx.restore();
+            const slot = this.neonQueue[neonCount];
+            if (slot) {
+              slot.glyph = overheadNeon.tile.glyph;
+              slot.px = px;
+              slot.py = py;
+              slot.css = neonCss;
+              slot.blur = 7;
+            } else {
+              this.neonQueue.push({ glyph: overheadNeon.tile.glyph, px, py, css: neonCss, blur: 7 });
+            }
+            neonCount++;
             continue;
           }
 
           if (hasOverheadSkybridge) {
-            // Subtle dark shadow + faint steel girder outline showing an overhead skybridge above the street
             ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
             ctx.fillRect(col * this.cellW, row * this.cellH, this.cellW, this.cellH);
           }
@@ -523,31 +603,52 @@ export class AsciiRenderer {
           (tile.kind === 'terminal' && depthDelta === 0);
 
         if (tile.kind === 'neon_sign') {
-          const depthAtten = depthDelta <= 0 ? 1.0 : Math.pow(0.65, depthDelta);
+          const depthAtten = depthLut(LUT_NEON_SIGN, depthDelta);
           const nr = Math.round(tile.fg.r * depthAtten);
           const ng = Math.round(tile.fg.g * depthAtten);
           const nb = Math.round(tile.fg.b * depthAtten);
-          // Subtle neon halo behind the sign cell
           ctx.fillStyle = `rgba(${nr}, ${ng}, ${nb}, ${(0.22 * depthAtten).toFixed(3)})`;
           ctx.fillRect(col * this.cellW, row * this.cellH, this.cellW, this.cellH);
-          // Crisp neon tube bloom
           const neonCss = `rgb(${nr}, ${ng}, ${nb})`;
-          ctx.save();
-          ctx.shadowColor = neonCss;
-          ctx.shadowBlur = depthDelta === 0 ? 10 : 5;
-          ctx.fillStyle = neonCss;
-          ctx.fillText(tile.glyph, px, py);
-          ctx.restore();
+          const blur = depthDelta === 0 ? 10 : 5;
+          const slot = this.neonQueue[neonCount];
+          if (slot) {
+            slot.glyph = tile.glyph;
+            slot.px = px;
+            slot.py = py;
+            slot.css = neonCss;
+            slot.blur = blur;
+          } else {
+            this.neonQueue.push({ glyph: tile.glyph, px, py, css: neonCss, blur });
+          }
+          neonCount++;
           continue;
         }
 
-        ctx.fillStyle = shadeColor(tile.fg, light, depthDelta, selfEmissive);
+        ctx.fillStyle = shadeColor(tile.fg, lr, lg, lb, depthDelta, selfEmissive);
         ctx.fillText(tile.glyph, px, py);
       }
     }
 
-    if (rain && rain.enabled) {
-      this.renderRain(world, lightMap, fov, viewZ, rain);
+    // Batched neon bloom pass (single ctx.save/restore instead of per-tile state churn)
+    if (neonCount > 0) {
+      ctx.save();
+      let lastBlur = -1;
+      for (let i = 0; i < neonCount; i++) {
+        const n = this.neonQueue[i];
+        if (n.blur !== lastBlur) {
+          ctx.shadowBlur = n.blur;
+          lastBlur = n.blur;
+        }
+        ctx.shadowColor = n.css;
+        ctx.fillStyle = n.css;
+        ctx.fillText(n.glyph, n.px, n.py);
+      }
+      ctx.restore();
+    }
+
+    if (rainEnabled && rain) {
+      this.renderRain(world, lighting, viewZ, rain);
     }
 
     if (hoverTile) {
@@ -563,90 +664,94 @@ export class AsciiRenderer {
 
   private renderRain(
     world: WorldData,
-    lightMap: TileLight[][][],
-    fov: FovSystem,
+    lighting: LightingSystem,
     viewZ: number,
     rain: RainSystem
   ): void {
     const ctx = this.ctx;
+    const lData = lighting.data;
     ctx.save();
     ctx.lineWidth = 1;
 
-    // 1. Diagonal neon-tinted rain streaks over visible outdoor tiles
-    for (const drop of rain.drops) {
+    // 1. Diagonal neon-tinted rain streaks batched by quantized RGBA color
+    for (const bucket of this.rainBuckets.values()) {
+      bucket.coords.length = 0;
+    }
+
+    for (let i = 0; i < rain.drops.length; i++) {
+      const drop = rain.drops[i];
       const col = Math.floor(drop.col);
       const row = Math.floor(drop.row);
       if (col < 0 || row < 0 || col >= this.viewCols || row >= this.viewRows) continue;
+
+      const foundZ = this.rainZCache[row * this.viewCols + col];
+      if (foundZ === 255) continue;
 
       const wx = this.camX + col;
       const wy = this.camY + row;
       if (wx < 0 || wy < 0 || wx >= world.width || wy >= world.height) continue;
 
-      let foundZ = 0;
-      for (let z = viewZ; z >= 0; z--) {
-        if (world.tiles[z][wy][wx].kind !== 'empty') {
-          foundZ = z;
-          break;
-        }
+      const lOff = lighting.offset(foundZ, wx, wy);
+      const lr = lData[lOff];
+      const lg = lData[lOff + 1];
+      const lb = lData[lOff + 2];
+      const lLevel = lData[lOff + 3];
+
+      const depthAtten = depthLut(LUT_RAIN, viewZ - foundZ);
+      const r = Math.min(255, Math.round(135 + lr * 105)) & 0xe0;
+      const g = Math.min(255, Math.round(165 + lg * 85)) & 0xe0;
+      const b = Math.min(255, Math.round(195 + lb * 65)) & 0xe0;
+      const alpha = Math.min(0.65, drop.alpha * (0.55 + lLevel * 0.55) * depthAtten);
+      const aStep = Math.max(1, Math.min(6, Math.round(alpha * 10)));
+      const key = (r << 16) | (g << 8) | b | aStep;
+
+      let bucket = this.rainBuckets.get(key);
+      if (!bucket) {
+        bucket = { css: `rgba(${r + 16}, ${g + 16}, ${b + 16}, ${(aStep * 0.1).toFixed(2)})`, coords: [] };
+        this.rainBuckets.set(key, bucket);
       }
-
-      const tile = world.tiles[foundZ][wy][wx];
-      // Never rain inside indoor buildings!
-      if (tile.indoor) continue;
-
-      if (fov.getVisibility(foundZ, wx, wy) !== 2) continue;
-
-      const light = lightMap[foundZ]?.[wy]?.[wx];
-      if (!light) continue;
-
-      const depthDelta = viewZ - foundZ;
-      const depthAtten = depthDelta <= 0 ? 1.0 : Math.pow(0.66, depthDelta);
-      const r = Math.min(255, Math.round(135 + light.r * 105));
-      const g = Math.min(255, Math.round(165 + light.g * 85));
-      const b = Math.min(255, Math.round(195 + light.b * 65));
-      const alpha = Math.min(0.65, drop.alpha * (0.55 + light.level * 0.55) * depthAtten);
 
       const px = drop.col * this.cellW;
       const py = drop.row * this.cellH;
-      const dx = -drop.length * 0.17;
-      const dy = drop.length;
+      bucket.coords.push(px, py, px - drop.length * 0.17, py + drop.length);
+    }
 
-      ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
+    for (const bucket of this.rainBuckets.values()) {
+      const coords = bucket.coords;
+      if (coords.length === 0) continue;
+      ctx.strokeStyle = bucket.css;
       ctx.beginPath();
-      ctx.moveTo(px, py);
-      ctx.lineTo(px + dx, py + dy);
+      for (let i = 0; i < coords.length; i += 4) {
+        ctx.moveTo(coords[i], coords[i + 1]);
+        ctx.lineTo(coords[i + 2], coords[i + 3]);
+      }
       ctx.stroke();
     }
 
-    // 2. Subtle raindrop splashes on wet streets & rooftops
-    for (const s of rain.splashes) {
+    // 2. Subtle raindrop splashes on wet streets & rooftops (using cached foundZ)
+    for (let i = 0; i < rain.splashes.length; i++) {
+      const s = rain.splashes[i];
       const col = s.worldX - this.camX;
       const row = s.worldY - this.camY;
       if (col < 0 || row < 0 || col >= this.viewCols || row >= this.viewRows) continue;
-      if (s.worldX < 0 || s.worldY < 0 || s.worldX >= world.width || s.worldY >= world.height) continue;
 
-      let foundZ = 0;
-      for (let z = viewZ; z >= 0; z--) {
-        if (world.tiles[z][s.worldY][s.worldX].kind !== 'empty') {
-          foundZ = z;
-          break;
-        }
-      }
-      const tile = world.tiles[foundZ][s.worldY][s.worldX];
-      if (tile.indoor) continue;
-      if (fov.getVisibility(foundZ, s.worldX, s.worldY) !== 2) continue;
+      const foundZ = this.rainZCache[row * this.viewCols + col];
+      if (foundZ === 255) continue;
 
-      const light = lightMap[foundZ]?.[s.worldY]?.[s.worldX];
-      if (!light) continue;
+      const lOff = lighting.offset(foundZ, s.worldX, s.worldY);
+      const lr = lData[lOff];
+      const lg = lData[lOff + 1];
+      const lb = lData[lOff + 2];
+      const lLevel = lData[lOff + 3];
 
       const t = s.life / s.maxLife;
-      const depthAtten = viewZ - foundZ <= 0 ? 1.0 : Math.pow(0.62, viewZ - foundZ);
-      const alpha = (1 - t) * 0.42 * depthAtten * Math.min(1.2, 0.4 + light.level);
+      const depthAtten = depthLut(LUT_EXPLORED, viewZ - foundZ);
+      const alpha = (1 - t) * 0.42 * depthAtten * Math.min(1.2, 0.4 + lLevel);
       const rad = 1.2 + t * 3.2;
 
-      const r = Math.min(255, Math.round(140 + light.r * 100));
-      const g = Math.min(255, Math.round(175 + light.g * 80));
-      const b = Math.min(255, Math.round(210 + light.b * 55));
+      const r = Math.min(255, Math.round(140 + lr * 100));
+      const g = Math.min(255, Math.round(175 + lg * 80));
+      const b = Math.min(255, Math.round(210 + lb * 55));
 
       ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
       ctx.beginPath();

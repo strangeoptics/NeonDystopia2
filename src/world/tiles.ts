@@ -52,6 +52,30 @@ export function emptyTile(): Tile {
   return makeTile('empty', ' ', { r: 0, g: 0, b: 0 }, false, false, 'Open Air', 'A sheer drop to the street below.', false);
 }
 
+/**
+ * Transitions a closed door or capsule hatch tile to its open state.
+ * Returns the opened kind ('door' | 'hatch') or null if the tile was not closed.
+ */
+export function openTile(tile: Tile): 'door' | 'hatch' | null {
+  if (tile.kind === 'door_closed') {
+    tile.kind = 'door_open';
+    tile.glyph = '/';
+    tile.walkable = true;
+    tile.blocksLight = false;
+    tile.name = 'Automatic Door (Open)';
+    return 'door';
+  }
+  if (tile.kind === 'hatch_closed') {
+    tile.kind = 'hatch_open';
+    tile.glyph = '·';
+    tile.walkable = true;
+    tile.blocksLight = false;
+    tile.name = 'Capsule Hatch (Open)';
+    return 'hatch';
+  }
+  return null;
+}
+
 export function sidewalkTile(): Tile {
   return makeTile(
     'sidewalk',

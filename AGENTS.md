@@ -4,7 +4,7 @@ Guide for coding agents working in the **NeonDystopia** Cyberpunk ASCII Roguelik
 
 ## Project Overview
 
-**NeonDystopia** is a browser-based, 7-level (Z-level) Cyberpunk ASCII Roguelike built with **TypeScript**, **Vite**, and an **HTML5 2D Canvas** renderer (no external game engine or UI framework).
+**NeonDystopia** is a browser-based, 8-level (Z-level) Cyberpunk ASCII Roguelike built with **TypeScript**, **Vite**, and an **HTML5 2D Canvas** renderer (no external game engine or UI framework).
 
 Core visual & gameplay pillars:
 - **8-Level Vertical Z-Stack (`z = 0..7`) with depth attenuation**:
@@ -29,6 +29,7 @@ npm install        # Install dependencies
 npm run dev        # Start Vite dev server (default http://localhost:5173)
 npm run build      # TypeScript check (tsc) + Vite production build
 npm run preview    # Preview production bundle
+npm test           # Run Vitest unit test suite
 ```
 
 Always run `npm run build` after code changes to verify strict TypeScript compilation (`noUnusedLocals`, `noUnusedParameters`, `strict: true`).
@@ -44,6 +45,7 @@ Always run `npm run build` after code changes to verify strict TypeScript compil
   - `src/data/items.ts` — Central item blueprint catalog (`ITEM_TEMPLATES`, including weapon `cutStyle`) + `createItem()`, `spawnItem()`, and `spawnCredchip()`.
   - `src/data/restaurants.ts` — 4-tier restaurant progression catalog (`gutter_cart`, `neon_ramen`, `kuro_neko`, `apex_omakase`).
 - **Simulation Systems (`src/systems/`)**:
+  - `src/systems/inventorySystem.ts` — Pure inventory & equipment logic (`getEquippedWeapon`, `recomputePlayerStats`, `pickupGroundItem`, `useOrEquipInventorySlot`, `dropInventorySlot`).
   - `src/systems/npcSystem.ts` — `NpcSystem`: dialogue cycling, bump-to-attack combat, meat harvesting / Credchip loot drops, 8-directional hostile aggro AI (with corner-cutting prevention), and real-time ambient NPC wandering + hit-flash decay.
   - `src/systems/sashimiSystem.ts` — Cut quality evaluation (`mangled`, `standard`, `clean`, `seared`), freshness grades (`Prime`, `Fresh`, `Stale`, `Spoiled`), cooler decay multipliers (`Insulated Cooler Bag`, `Cryo-Stasis Case`), per-turn freshness decay, and live meat valuation.
   - `src/systems/restaurantSystem.ts` — 4-tier restaurant delivery appraisal, reputation gates, Crypto payouts, and hunter rank titles.
@@ -52,23 +54,29 @@ Always run `npm run build` after code changes to verify strict TypeScript compil
   - `src/systems/saveSystem.ts` — `SaveSystem` (`localStorage` multi-profile save slots, 4 playable archetypes: `Gutter Runner`, `Chrome Butcher`, `Cryo Courier`, `Street Tank`, auto-save, `#saves-modal` via `P` / `SAVES` button), `TELEPORT_PRESETS`, and `parseUrlSpawn()` (`?x=..&y=..&z=..` / `?z=B4` / `?spot=gutter_cart`).
   - `src/systems/trafficSystem.ts` — `TrafficSystem`: real-time vehicle & metro train movement, player yielding, crossroads yielding, and occupancy queries.
 - **World Builders (`src/world/` + `src/world.ts`)**:
-  - `src/world/tiles.ts` — World constants (`WORLD_WIDTH = 108`, `WORLD_HEIGHT = 64`, `WORLD_LEVELS = 7`, `GROUND_Z = 3`, `PLAYER_START_Z = 4`), color palette, tile factories (`roadTileAt`, `manholeTile`, etc.), and drawing helpers (`drawBoxWalls`, `buildSkybridgeHorizontal`, etc.).
+  - `src/world/tiles.ts` — World constants (`WORLD_WIDTH = 108`, `WORLD_HEIGHT = 64`, `WORLD_LEVELS = 8`, `GROUND_Z = 4`, `PLAYER_START_Z = 5`), color palette, tile factories (`roadTileAt`, `manholeTile`, `openTile`, etc.), and drawing helpers (`drawBoxWalls`, `buildSkybridgeHorizontal`, etc.).
   - `src/world/surface.ts` — Surface & building generators (Capsule Hotel, West Annex, Noodle Bar, Ripperdoc, Arcade, Kowloon Megablock, Night-Market Bazaar, Cyber-Garage, 5 street manholes) + surface spawns.
-  - `src/world/underground.ts` — Underground generators: `buildSubwayStation` (`B1`), `buildUpperSewers` (`B2`), and `buildAbyssalSump` (`B3`).
-  - `src/world.ts` — Compact orchestrator combining `surface` + `underground` into the 7-level `WorldData` and re-exporting world constants.
+  - `src/world/underground.ts` — Underground generators: `buildSubwayStation` (`B1`), `buildUpperSewers` (`B2`), `buildAbyssalSump` (`B3`), and `buildBioReactorTrenches` (`B4`).
+  - `src/world.ts` — Compact orchestrator combining `surface` + `underground` into the 8-level `WorldData` and re-exporting world constants.
+- **UI & Input (`src/ui/` + `src/input/`)**:
+  - `src/ui/escapeHtml.ts` — HTML escaping utility for user-supplied strings (`playerName`).
+  - `src/ui/hudView.ts` — `HudView`: Stats, Elevation & Controls, Inventory, Log, and diffed Mouseview DOM rendering.
+  - `src/ui/modals.ts` — `GameModals`: Ripperdoc shop, Save/Profile manager, and Dev Panel modals.
+  - `src/input/inputController.ts` — `InputController`: Keyboard (WASD/Arrows/Numpad), mouse hover, Z-Peek wheel, and resize bindings.
 - **Rendering, Lighting, FOV & Weather**:
-  - `src/lighting.ts` — Viewport-bounded lighting pass (`computeLighting`) with Bresenham line-of-sight shadow casting, directional headlight cones, taillight glow, cruiser sirens, train cabin glow, and `shadeColor()` for Z-depth attenuation.
+  - `src/lighting.ts` — `LightingSystem`: flat `Float32Array` lighting engine with pre-baked static lights, cached flickering LOS cells, Z-level culling, viewport-bounded dynamic vehicle headlights/taillights/sirens, and LUT-accelerated `shadeColor()`.
   - `src/fov.ts` — 8-octant recursive shadowcasting Field of View (`FovSystem`) with per-Z-level explored memory (Fog of War), open-air lookdown visibility, and `F` key toggle.
-  - `src/rain.ts` — Neon rain particle & splash ripple system (`RainSystem`), toggled with `T`.
-  - `src/renderer.ts` — `AsciiRenderer` with HiDPI (`devicePixelRatio`) scaling, player-centered camera scrolling (`updateCamera`), Z-stack tile resolution (`inspectCell`), box-drawing ASCII vehicle/train sprites (`getVehicleCell`), hit-flash overlays, outdoor-only neon rain rendering (`renderRain`), and hover highlight.
-- `src/game.ts` — Slim `NeonDystopiaGame` controller coordinating input, inventory, stairs/manholes, `NpcSystem`, `TrafficSystem`, `FovSystem`, `RainSystem`, `AsciiRenderer`, and DOM panels.
+  - `src/rain.ts` — Neon rain particle & splash ripple system (`RainSystem`) with in-place drop recycling, toggled with `T`.
+  - `src/renderer.ts` — `AsciiRenderer` with HiDPI (`devicePixelRatio`) scaling, player-centered camera scrolling (`updateCamera`), reusable numeric spatial maps, `rainZCache`, batched neon bloom pass, quantized neon rain batching, and hover highlight.
+- `src/game.ts` — Slim `NeonDystopiaGame` controller coordinating gameplay systems, `HudView`, `GameModals`, `InputController`, `LightingSystem`, `FovSystem`, `RainSystem`, and `AsciiRenderer`.
+- `tests/` — Vitest unit tests covering sashimi/restaurant/contract rules, inventory/save/openTile, and lighting/FOV.
 
 ## Key Conventions & Design Rules
 
 1. **Coordinate & Z-Level System**
-   - `tiles[z][y][x]` spans `z = 0` (`B3 — Abyssal Sump`) through `z = 6` (`3F — Megacity Roofs`). Use exported `GROUND_Z` (`3`) and `PLAYER_START_Z` (`4`) from `src/world.ts` instead of hardcoding surface indices.
+   - `tiles[z][y][x]` spans `z = 0` (`B4 — Bio-Reactor Trenches`) through `z = 7` (`3F — Megacity Roofs`). Use exported `GROUND_Z` (`4`) and `PLAYER_START_Z` (`5`) from `src/world.ts` instead of hardcoding surface indices.
    - Outdoor areas on `z > GROUND_Z` MUST remain `emptyTile()` so the renderer looks down through open air to lower levels. Underground levels (`z < GROUND_Z`) use solid `indoor: true` rock/masonry tiles so surface rain never leaks underground.
-   - Stairs and manholes (`stairs_up`, `stairs_down`, `manhole`) can specify an explicit `tile.targetZ` (e.g., street manholes on `z = 3` jump directly to `B2` at `z = 1`). Ensure a walkable tile exists within radius 2 of `(x, y)` on `targetZ`.
+   - Stairs and manholes (`stairs_up`, `stairs_down`, `manhole`) can specify an explicit `tile.targetZ` (e.g., street manholes on `z = 4` jump directly to `B2` at `z = 2`). Ensure a walkable tile exists within radius 2 of `(x, y)` on `targetZ`.
 
 2. **Road vs. Sidewalk Visual Distinction**
    - Roads (`asphalt`) use a dark tarmac `bg` (`C_ASPHALT_BG`), curbstone edges (`│` / `─`), dashed yellow center dividers, and crosswalks (`║` / `═`).

@@ -1,0 +1,189 @@
+import { RIPPERDOC_OFFERS } from '../systems/shopSystem';
+
+export interface InputCallbacks {
+  onResize: () => void;
+  onMouseMove: (clientX: number, clientY: number) => void;
+  onMouseLeave: () => void;
+  onWheelZPeek: (delta: number) => void;
+  onToggleDev: () => void;
+  onCloseModals: () => void;
+  onCloseShop: () => void;
+  onPurchaseOffer: (idx: number) => void;
+  onToggleSaves: () => void;
+  onZPeek: (delta: number) => void;
+  onResetZPeek: () => void;
+  onRespawn: () => void;
+  onMove: (dx: number, dy: number) => void;
+  onWaitTurn: () => void;
+  onUseStairs: (dir: 'up' | 'down' | 'auto') => void;
+  onPickup: () => void;
+  onUseInventorySlot: (slotIdx: number) => void;
+  onToggleFov: () => void;
+  onToggleRain: () => void;
+  isDead: () => boolean;
+  isDevOpen: () => boolean;
+  isSavesOpen: () => boolean;
+  isShopOpen: () => boolean;
+}
+
+export class InputController {
+  private cb: InputCallbacks;
+
+  constructor(canvas: HTMLCanvasElement, callbacks: InputCallbacks) {
+    this.cb = callbacks;
+    this.bind(canvas);
+  }
+
+  private bind(canvas: HTMLCanvasElement): void {
+    window.addEventListener('resize', () => this.cb.onResize());
+
+    window.addEventListener('keydown', (e) => {
+      if (e.repeat && (e.key === 'e' || e.key === 'E' || e.key === '<' || e.key === '>')) {
+        return;
+      }
+      if (this.handleKeyDown(e)) {
+        e.preventDefault();
+      }
+    });
+
+    canvas.addEventListener('mousemove', (e) => {
+      this.cb.onMouseMove(e.clientX, e.clientY);
+    });
+
+    canvas.addEventListener(
+      'wheel',
+      (e) => {
+        if (this.cb.isShopOpen() || this.cb.isSavesOpen() || this.cb.isDevOpen()) return;
+        e.preventDefault();
+        this.cb.onWheelZPeek(e.deltaY < 0 ? 1 : -1);
+      },
+      { passive: false }
+    );
+
+    canvas.addEventListener('mouseleave', () => {
+      this.cb.onMouseLeave();
+    });
+  }
+
+  private handleKeyDown(e: KeyboardEvent): boolean {
+    const key = e.key;
+    const code = e.code;
+
+    // Dev Panel toggle: Ctrl+Shift+D or F9
+    if ((e.ctrlKey && e.shiftKey && (key === 'D' || key === 'd')) || key === 'F9') {
+      this.cb.onToggleDev();
+      return true;
+    }
+
+    // Allow normal typing when focused in an input/select inside a modal
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') {
+      if (key === 'Escape') {
+        this.cb.onCloseModals();
+        return true;
+      }
+      return false;
+    }
+
+    if (this.cb.isDevOpen()) {
+      if (key === 'Escape') {
+        this.cb.onCloseModals();
+        return true;
+      }
+      return false;
+    }
+
+    if (this.cb.isSavesOpen()) {
+      if (key === 'Escape' || key === 'p' || key === 'P') {
+        this.cb.onToggleSaves();
+        return true;
+      }
+      return false;
+    }
+
+    if (this.cb.isShopOpen()) {
+      if (key === 'Escape') {
+        this.cb.onCloseShop();
+        return true;
+      }
+      if (key >= '1' && key <= String(RIPPERDOC_OFFERS.length)) {
+        this.cb.onPurchaseOffer(parseInt(key, 10) - 1);
+        return true;
+      }
+      return true;
+    }
+
+    if (key === 'p' || key === 'P') {
+      this.cb.onToggleSaves();
+      return true;
+    }
+
+    if (key === 'PageUp') {
+      this.cb.onZPeek(1);
+      return true;
+    }
+    if (key === 'PageDown') {
+      this.cb.onZPeek(-1);
+      return true;
+    }
+    if (key === 'Home' || key === '0') {
+      this.cb.onResetZPeek();
+      return true;
+    }
+
+    if (this.cb.isDead()) {
+      if (key === 'r' || key === 'R') {
+        this.cb.onRespawn();
+        return true;
+      }
+      return false;
+    }
+
+    let dx = 0;
+    let dy = 0;
+
+    // Numpad 8-directional movement (checked via e.code so top-row 1-9 remain inventory hotkeys)
+    if (code === 'Numpad8') dy = -1;
+    else if (code === 'Numpad2') dy = 1;
+    else if (code === 'Numpad4') dx = -1;
+    else if (code === 'Numpad6') dx = 1;
+    else if (code === 'Numpad7') { dx = -1; dy = -1; }
+    else if (code === 'Numpad9') { dx = 1; dy = -1; }
+    else if (code === 'Numpad1') { dx = -1; dy = 1; }
+    else if (code === 'Numpad3') { dx = 1; dy = 1; }
+    else if (code === 'Numpad5' || key === ' ') {
+      this.cb.onWaitTurn();
+      return true;
+    } else if (key === 'ArrowUp' || key === 'w' || key === 'W') dy = -1;
+    else if (key === 'ArrowDown' || key === 's' || key === 'S') dy = 1;
+    else if (key === 'ArrowLeft' || key === 'a' || key === 'A') dx = -1;
+    else if (key === 'ArrowRight' || key === 'd' || key === 'D') dx = 1;
+    else if (key === '<' || key === ',') {
+      this.cb.onUseStairs('up');
+      return true;
+    } else if (key === '>' || key === '.') {
+      this.cb.onUseStairs('down');
+      return true;
+    } else if (key === 'e' || key === 'E' || key === 'Enter') {
+      this.cb.onUseStairs('auto');
+      return true;
+    } else if (key === 'g' || key === 'G') {
+      this.cb.onPickup();
+      return true;
+    } else if (key >= '1' && key <= '9') {
+      this.cb.onUseInventorySlot(parseInt(key, 10) - 1);
+      return true;
+    } else if (key === 'f' || key === 'F') {
+      this.cb.onToggleFov();
+      return true;
+    } else if (key === 't' || key === 'T') {
+      this.cb.onToggleRain();
+      return true;
+    } else {
+      return false;
+    }
+
+    this.cb.onMove(dx, dy);
+    return true;
+  }
+}

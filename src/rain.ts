@@ -38,15 +38,19 @@ export class RainSystem {
   }
 
   private spawnDrop(randomY: boolean): RainDrop {
+    const drop: RainDrop = { col: 0, row: 0, vx: 0, vy: 0, length: 0, alpha: 0 };
+    this.resetDrop(drop, randomY);
+    return drop;
+  }
+
+  private resetDrop(drop: RainDrop, randomY: boolean): void {
     const speedScale = 0.8 + Math.random() * 0.55;
-    return {
-      col: Math.random() * (this.viewCols + 8) - 2,
-      row: randomY ? Math.random() * this.viewRows : -Math.random() * 4,
-      vx: -3.4 * speedScale,
-      vy: 21.0 * speedScale,
-      length: 7 + Math.random() * 7,
-      alpha: 0.25 + Math.random() * 0.3,
-    };
+    drop.col = Math.random() * (this.viewCols + 8) - 2;
+    drop.row = randomY ? Math.random() * this.viewRows : -Math.random() * 4;
+    drop.vx = -3.4 * speedScale;
+    drop.vy = 21.0 * speedScale;
+    drop.length = 7 + Math.random() * 7;
+    drop.alpha = 0.25 + Math.random() * 0.3;
   }
 
   public update(dt: number, camX: number, camY: number): void {
@@ -69,7 +73,7 @@ export class RainSystem {
       }
 
       if (d.row > this.viewRows + 1 || d.col < -3) {
-        this.drops[i] = this.spawnDrop(false);
+        this.resetDrop(d, false);
       }
     }
 
@@ -77,7 +81,9 @@ export class RainSystem {
       const s = this.splashes[i];
       s.life += dt;
       if (s.life >= s.maxLife) {
-        this.splashes.splice(i, 1);
+        const last = this.splashes.length - 1;
+        if (i !== last) this.splashes[i] = this.splashes[last];
+        this.splashes.pop();
       }
     }
   }

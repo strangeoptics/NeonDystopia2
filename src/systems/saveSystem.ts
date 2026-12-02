@@ -1,5 +1,6 @@
 import { createItem, ItemTemplateId } from '../data/items';
 import { ContractSpec, Item, PlayerArchetype, PlayerArchetypeId, PlayerStats, SaveSlotData, WorldData } from '../types';
+import { openTile } from '../world/tiles';
 
 const STORAGE_KEY = 'neondystopia_saves_v1';
 const ACTIVE_ID_KEY = 'neondystopia_active_save_v1';
@@ -163,20 +164,7 @@ export class SaveSystem {
       const x = Number(xStr);
       const y = Number(yStr);
       const tile = world.tiles[z]?.[y]?.[x];
-      if (!tile) continue;
-      if (tile.kind === 'door_closed') {
-        tile.kind = 'door_open';
-        tile.glyph = '/';
-        tile.walkable = true;
-        tile.blocksLight = false;
-        tile.name = 'Automatic Door (Open)';
-      } else if (tile.kind === 'hatch_closed') {
-        tile.kind = 'hatch_open';
-        tile.glyph = '·';
-        tile.walkable = true;
-        tile.blocksLight = false;
-        tile.name = 'Capsule Hatch (Open)';
-      }
+      if (tile) openTile(tile);
     }
   }
 
@@ -191,7 +179,8 @@ export class SaveSystem {
     fovEnabled: boolean,
     rainEnabled: boolean,
     world: WorldData,
-    defeatedEnemyIds: string[]
+    defeatedEnemyIds: string[],
+    openedTiles?: Iterable<string>
   ): SaveSlotData {
     return {
       id,
@@ -204,7 +193,7 @@ export class SaveSystem {
       activeContract: { ...activeContract },
       fovEnabled,
       rainEnabled,
-      openedTiles: this.collectOpenedTiles(world),
+      openedTiles: openedTiles ? Array.from(openedTiles) : this.collectOpenedTiles(world),
       defeatedEnemyIds: [...defeatedEnemyIds],
       worldItems: world.items.map((wi) => ({
         x: wi.x,
