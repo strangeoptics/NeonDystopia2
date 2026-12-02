@@ -346,6 +346,8 @@ body {
 }
 
 .saves-actions {
+  display: flex;
+  gap: 8px;
   margin-bottom: 8px;
 }
 
@@ -455,6 +457,18 @@ body {
 .dev-btn-accent {
   border-color: var(--accent-cyan);
   color: var(--accent-cyan);
+}
+
+.dev-btn-danger {
+  border-color: #d95a5a;
+  color: #ff8585;
+}
+
+.dev-btn-danger:hover,
+.dev-btn-danger.confirming {
+  background: #4d2222;
+  border-color: #ff6868;
+  color: #ffd0d0;
 }
 
 .level-body {

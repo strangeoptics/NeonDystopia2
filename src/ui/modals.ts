@@ -13,6 +13,7 @@ export interface DevCheatSpec {
 export interface ModalsCallbacks {
   onPurchaseOffer: (idx: number) => void;
   onSaveNow: () => void;
+  onRestartRun: () => void;
   onStartNewRunner: (name: string, archetypeId: PlayerArchetypeId) => void;
   onLoadSave: (slot: SaveSlotData) => void;
   onDeleteSave: (slotId: string) => void;
@@ -43,6 +44,8 @@ export class GameModals {
   private bestiarySummary: HTMLElement;
   private bestiaryList: HTMLElement;
   private bestiaryBtn: HTMLElement | null;
+  private restartBtn: HTMLElement | null;
+  private restartConfirmTimer: number | null = null;
   private bestiaryFilter: string = 'all';
   private devXInput: HTMLInputElement;
   private devYInput: HTMLInputElement;
@@ -60,6 +63,7 @@ export class GameModals {
     this.bestiarySummary = document.getElementById('bestiary-summary') as HTMLElement;
     this.bestiaryList = document.getElementById('bestiary-list') as HTMLElement;
     this.bestiaryBtn = document.getElementById('open-bestiary-btn');
+    this.restartBtn = document.getElementById('restart-run-btn');
     this.devXInput = document.getElementById('dev-x') as HTMLInputElement;
     this.devYInput = document.getElementById('dev-y') as HTMLInputElement;
     this.devZInput = document.getElementById('dev-z') as HTMLInputElement;
@@ -68,6 +72,7 @@ export class GameModals {
     document.getElementById('open-saves-btn')?.addEventListener('click', () => this.openSaves());
     document.getElementById('saves-close-btn')?.addEventListener('click', () => this.closeSaves());
     document.getElementById('save-now-btn')?.addEventListener('click', () => this.cb.onSaveNow());
+    this.restartBtn?.addEventListener('click', () => this.handleRestartClick());
     document.getElementById('dev-close-btn')?.addEventListener('click', () => this.closeDev());
     document.getElementById('bestiary-close-btn')?.addEventListener('click', () => this.closeBestiary());
     this.bestiaryBtn?.addEventListener('click', () => this.cb.onRequestBestiary());
@@ -210,7 +215,33 @@ export class GameModals {
 
   public closeSaves(): void {
     this.savesOpen = false;
+    this.resetRestartConfirm();
     this.savesModal.classList.add('hidden');
+  }
+
+  private resetRestartConfirm(): void {
+    if (this.restartConfirmTimer !== null) {
+      window.clearTimeout(this.restartConfirmTimer);
+      this.restartConfirmTimer = null;
+    }
+    if (this.restartBtn) {
+      this.restartBtn.textContent = 'Restart Run';
+      this.restartBtn.classList.remove('confirming');
+    }
+  }
+
+  private handleRestartClick(): void {
+    if (!this.restartBtn) return;
+    if (this.restartConfirmTimer !== null) {
+      this.resetRestartConfirm();
+      this.cb.onRestartRun();
+      return;
+    }
+    this.restartBtn.textContent = 'Confirm Restart?';
+    this.restartBtn.classList.add('confirming');
+    this.restartConfirmTimer = window.setTimeout(() => {
+      this.resetRestartConfirm();
+    }, 4000);
   }
 
   public renderSavesList(): void {

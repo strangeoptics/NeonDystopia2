@@ -95,6 +95,7 @@ export class NeonDystopiaGame {
     this.modals = new GameModals({
       onPurchaseOffer: (idx) => this.purchaseOffer(idx),
       onSaveNow: () => this.persistCurrentSave(true),
+      onRestartRun: () => this.restartCurrentRun(),
       onStartNewRunner: (name, arch) => this.startNewRunner(name, arch),
       onLoadSave: (slot) => this.applySaveSlot(slot, false),
       onDeleteSave: (id) => this.saves.deleteSave(id),
@@ -690,6 +691,39 @@ export class NeonDystopiaGame {
     } else {
       this.addLog(`Resumed runner "${slot.playerName}" at ${this.world.levelNames[p.z]}.`, 'info');
     }
+  }
+
+  private restartCurrentRun(): void {
+    this.resetWorld();
+    const loadout = createStartingLoadout(this.archetypeId);
+
+    this.defeatedEnemyIds = [];
+    this.openedTiles.clear();
+    this.stats = loadout.stats;
+    this.inventory = loadout.inventory;
+    this.contracts = new ContractSystem(0);
+    this.bestiary.reset();
+    this.isDead = false;
+    this.viewZOffset = 0;
+    this.turnsSinceSave = 0;
+    this.logs = [];
+
+    const p = this.player;
+    this.currentDistrict = this.getDistrictAt(p.x, p.y);
+    this.fov.compute(this.world, p.x, p.y, p.z);
+    this.persistCurrentSave(false);
+    this.renderStats();
+    this.renderLevelPanel();
+    this.renderInventory();
+    this.modals.syncBestiaryButton();
+    this.modals.closeSaves();
+    this.syncAmbience();
+    this.audio.playUiToggle();
+    this.addLog('You wake up. The room is depressing, tiny and sterile. You remember ... a capsule hotel.');
+    this.addLog(
+      `Run restarted for "${this.playerName}" (${PLAYER_ARCHETYPES[this.archetypeId].name}).`,
+      'highlight'
+    );
   }
 
   private startNewRunner(name: string, archetypeId: PlayerArchetypeId): void {
