@@ -11,7 +11,6 @@ export interface RainDrop {
 export interface RainSplash {
   worldX: number;
   worldY: number;
-  worldZ: number;
   life: number;
   maxLife: number;
 }
@@ -66,7 +65,6 @@ export class RainSystem {
         this.splashes.push({
           worldX: camX + Math.floor(d.col),
           worldY: camY + Math.floor(d.row),
-          worldZ: 0,
           life: 0,
           maxLife: 0.24 + Math.random() * 0.16,
         });

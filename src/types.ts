@@ -14,7 +14,6 @@ export type TileKind =
   | 'counter'
   | 'stairs_up'
   | 'stairs_down'
-  | 'stairs_both'
   | 'manhole'
   | 'water'
   | 'landing'
@@ -226,6 +225,8 @@ export interface LogMessage {
   text: string;
   tone?: 'normal' | 'highlight' | 'info' | 'danger';
 }
+
+export type LogFn = (text: string, tone?: LogMessage['tone']) => void;
 
 export interface DistrictZone {
   name: string;

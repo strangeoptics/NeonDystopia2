@@ -7,8 +7,10 @@ import {
   recomputePlayerStats,
   useOrEquipInventorySlot,
 } from '../src/systems/inventorySystem';
+import { NpcSystem } from '../src/systems/npcSystem';
 import { parseUrlSpawn, SaveSystem } from '../src/systems/saveSystem';
 import { Entity, Item, PlayerStats, WorldData } from '../src/types';
+import { createWorld } from '../src/world';
 import { emptyTile, makeTile, openTile } from '../src/world/tiles';
 
 const noopLog = () => {};
@@ -134,5 +136,25 @@ describe('openTile & SaveSystem', () => {
     expect(spot?.label).toBe('Gutter-Cart (GF)');
     expect(spot?.z).toBe(4);
     expect(parseUrlSpawn('', 108, 64, 8)).toBeNull();
+  });
+
+  it('produces deterministic entity IDs across createWorld() reloads', () => {
+    const w1 = createWorld();
+    const w2 = createWorld();
+    const ids1 = w1.entities.map((e) => e.id);
+    const ids2 = w2.entities.map((e) => e.id);
+    expect(ids1).toEqual(ids2);
+    expect(new Set(ids1).size).toBe(ids1.length);
+  });
+
+  it('tracks dialogue progression independently per NPC', () => {
+    const npcs = new NpcSystem();
+    const npcA: Entity = { ...makePlayer(), id: 'npc-a', kind: 'citizen', dialogue: ['A1', 'A2'] };
+    const npcB: Entity = { ...makePlayer(), id: 'npc-b', kind: 'citizen', dialogue: ['B1', 'B2'] };
+    const spoken: string[] = [];
+    npcs.talkToNpc(npcA, (t) => spoken.push(t));
+    npcs.talkToNpc(npcB, (t) => spoken.push(t));
+    npcs.talkToNpc(npcA, (t) => spoken.push(t));
+    expect(spoken).toEqual(['A1', 'B1', 'A2']);
   });
 });

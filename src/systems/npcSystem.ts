@@ -1,18 +1,17 @@
 import { spawnCredchip } from '../data/items';
 import { FovSystem } from '../fov';
-import { Entity, Item, LogMessage, PlayerStats, WorldData } from '../types';
+import { Entity, Item, LogFn, PlayerStats, WorldData } from '../types';
 import { calculateMeatValue, createMeatItem, CUT_QUALITY_META, getCutQualityForWeapon } from './sashimiSystem';
 import { TrafficSystem } from './trafficSystem';
 
-export type LogFn = (text: string, tone?: LogMessage['tone']) => void;
-
 export class NpcSystem {
-  private dialogueIndex = 0;
+  private dialogueIndices = new Map<string, number>();
 
   public talkToNpc(npc: Entity, log: LogFn): void {
     if (npc.dialogue && npc.dialogue.length > 0) {
-      const line = npc.dialogue[this.dialogueIndex % npc.dialogue.length];
-      this.dialogueIndex++;
+      const idx = this.dialogueIndices.get(npc.id) ?? 0;
+      const line = npc.dialogue[idx % npc.dialogue.length];
+      this.dialogueIndices.set(npc.id, idx + 1);
       log(line, 'highlight');
     } else {
       log(`${npc.name} mutters something and steps aside.`);
@@ -224,8 +223,9 @@ export class NpcSystem {
         ent.aiTimer = (ent.aiTimer ?? 2.5) - dt;
         if (ent.aiTimer <= 0) {
           ent.aiTimer = 2.2 + Math.random() * 2.5;
-          const targetY = ent.y === 13 ? 14 : 13;
-          if (world.tiles[ent.z][targetY][ent.x].walkable) {
+          const baseY = ent.homeY ?? ent.y;
+          const targetY = ent.y === baseY ? baseY + 1 : baseY;
+          if (targetY >= 0 && targetY < world.height && world.tiles[ent.z][targetY][ent.x].walkable) {
             ent.y = targetY;
           }
         }

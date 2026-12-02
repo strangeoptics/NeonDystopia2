@@ -1,6 +1,5 @@
 import { RESTAURANTS, RestaurantId } from '../data/restaurants';
-import { Item, PlayerStats } from '../types';
-import { LogFn } from './npcSystem';
+import { Item, LogFn, PlayerStats } from '../types';
 import { calculateMeatValue, CUT_QUALITY_META } from './sashimiSystem';
 
 export function getHunterRank(reputation: number): string {

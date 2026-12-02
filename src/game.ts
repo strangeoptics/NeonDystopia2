@@ -1,11 +1,12 @@
-import { createItem } from './data/items';
 import { FovSystem } from './fov';
 import { InputController } from './input/inputController';
 import { LightingSystem } from './lighting';
 import { RainSystem } from './rain';
 import { AsciiRenderer } from './renderer';
 import { ContractSystem } from './systems/contractSystem';
+import { createDevCheats } from './systems/devCheats';
 import {
+  cloneItem,
   dropInventorySlot,
   getEquippedWeapon,
   pickupGroundItem,
@@ -19,19 +20,21 @@ import {
   parseUrlSpawn,
   PLAYER_ARCHETYPES,
   SaveSystem,
+  TELEPORT_PRESETS,
 } from './systems/saveSystem';
 import { buyShopOffer, RIPPERDOC_OFFERS } from './systems/shopSystem';
 import { TrafficSystem } from './systems/trafficSystem';
 import { Entity, Item, LogMessage, PlayerArchetypeId, PlayerStats, SaveSlotData, WorldData } from './types';
 import { HudView } from './ui/hudView';
 import { DevCheatSpec, GameModals } from './ui/modals';
-import { B1_Z, B2_Z, B3_Z, B4_Z, createWorld, GROUND_Z, PLAYER_START_Z } from './world';
+import { B1_Z, B2_Z, B3_Z, B4_Z, createWorld, GROUND_Z } from './world';
 import { openTile } from './world/tiles';
 
 export class NeonDystopiaGame {
-  private world: WorldData;
+  private world!: WorldData;
+  private playerEntity!: Entity;
   private renderer: AsciiRenderer;
-  private fov: FovSystem;
+  private fov!: FovSystem;
   private lighting: LightingSystem;
   private rain: RainSystem;
   private npcs: NpcSystem;
@@ -65,6 +68,7 @@ export class NeonDystopiaGame {
 
   constructor() {
     this.world = createWorld();
+    this.playerEntity = this.findPlayerEntity(this.world);
     const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
     this.container = document.getElementById('viewport-container') as HTMLElement;
 
@@ -185,8 +189,23 @@ export class NeonDystopiaGame {
     requestAnimationFrame((ts) => this.loop(ts));
   }
 
+  private findPlayerEntity(world: WorldData): Entity {
+    const found = world.entities.find((e) => e.kind === 'player');
+    if (!found) {
+      throw new Error('World is missing player entity');
+    }
+    return found;
+  }
+
+  private resetWorld(): void {
+    this.world = createWorld();
+    this.playerEntity = this.findPlayerEntity(this.world);
+    this.fov = new FovSystem(this.world);
+    this.lighting.invalidateStatic();
+  }
+
   private get player(): Entity {
-    return this.world.entities[0];
+    return this.playerEntity;
   }
 
   private get effectiveViewZ(): number {
@@ -433,11 +452,12 @@ export class NeonDystopiaGame {
 
   private respawnPlayer(): void {
     const p = this.player;
+    const spawn = TELEPORT_PRESETS.capsule;
     this.isDead = false;
     this.stats.hp = this.stats.maxHp;
-    p.x = 13;
-    p.y = 22;
-    p.z = PLAYER_START_Z;
+    p.x = spawn.x;
+    p.y = spawn.y;
+    p.z = spawn.z;
     this.currentDistrict = this.getDistrictAt(p.x, p.y);
     this.fov.compute(this.world, p.x, p.y, p.z);
     this.renderStats();
@@ -517,20 +537,20 @@ export class NeonDystopiaGame {
 
   private persistCurrentSave(announce: boolean): void {
     const p = this.player;
-    const snap = this.saves.createNewSlotSnapshot(
-      this.activeSaveId,
-      this.playerName,
-      this.archetypeId,
-      { x: p.x, y: p.y, z: p.z },
-      this.stats,
-      this.inventory,
-      this.contracts.active,
-      this.fov.enabled,
-      this.rain.enabled,
-      this.world,
-      this.defeatedEnemyIds,
-      this.openedTiles
-    );
+    const snap = this.saves.createNewSlotSnapshot({
+      id: this.activeSaveId,
+      playerName: this.playerName,
+      archetypeId: this.archetypeId,
+      playerPos: { x: p.x, y: p.y, z: p.z },
+      stats: this.stats,
+      inventory: this.inventory,
+      activeContract: this.contracts.active,
+      fovEnabled: this.fov.enabled,
+      rainEnabled: this.rain.enabled,
+      world: this.world,
+      defeatedEnemyIds: this.defeatedEnemyIds,
+      openedTiles: this.openedTiles,
+    });
     this.saves.saveGame(snap);
     if (announce) {
       this.addLog(`Saved profile "${this.playerName}" (${this.world.levelNames[p.z]}).`, 'highlight');
@@ -539,20 +559,18 @@ export class NeonDystopiaGame {
   }
 
   private applySaveSlot(slot: SaveSlotData, silent = false): void {
-    this.world = createWorld();
-    this.fov = new FovSystem(this.world);
+    this.resetWorld();
     this.saves.applyOpenedTiles(this.world, slot.openedTiles ?? []);
-    this.lighting.invalidateStatic();
 
     const deadSet = new Set(slot.defeatedEnemyIds ?? []);
-    this.world.entities = this.world.entities.filter((e) => !deadSet.has(e.id));
+    this.world.entities = this.world.entities.filter((e) => e.kind === 'player' || !deadSet.has(e.id));
 
     if (slot.worldItems) {
       this.world.items = slot.worldItems.map((wi) => ({
         x: wi.x,
         y: wi.y,
         z: wi.z,
-        item: { ...wi.item, fg: { ...wi.item.fg } },
+        item: cloneItem(wi.item),
       }));
     }
 
@@ -562,7 +580,7 @@ export class NeonDystopiaGame {
     this.defeatedEnemyIds = [...(slot.defeatedEnemyIds ?? [])];
     this.openedTiles = new Set(slot.openedTiles ?? []);
     this.stats = { ...slot.stats };
-    this.inventory = slot.inventory.map((it) => ({ ...it, fg: { ...it.fg } }));
+    this.inventory = slot.inventory.map(cloneItem);
     this.contracts.active = { ...slot.activeContract };
     this.fov.enabled = slot.fovEnabled ?? true;
     this.rain.enabled = slot.rainEnabled ?? true;
@@ -592,9 +610,7 @@ export class NeonDystopiaGame {
 
   private startNewRunner(name: string, archetypeId: PlayerArchetypeId): void {
     const cleanName = name.trim() || 'Runner';
-    this.world = createWorld();
-    this.fov = new FovSystem(this.world);
-    this.lighting.invalidateStatic();
+    this.resetWorld();
     const loadout = createStartingLoadout(archetypeId);
 
     this.activeSaveId = `runner-${Date.now()}`;
@@ -640,98 +656,30 @@ export class NeonDystopiaGame {
   }
 
   private buildDevCheats(): DevCheatSpec[] {
-    return [
-      {
-        label: '+100 Cryptos',
-        run: () => {
-          this.stats.cryptos += 100;
-          this.renderStats();
-          this.addLog('DEV: +100 Cryptos.', 'highlight');
-        },
+    return createDevCheats({
+      getStats: () => this.stats,
+      getInventory: () => this.inventory,
+      toggleGodMode: () => {
+        this.godMode = !this.godMode;
+        return this.godMode;
       },
-      {
-        label: '+5 Reputation',
-        run: () => {
-          this.stats.reputation += 5;
-          this.renderStats();
-          this.addLog('DEV: +5 Reputation.', 'highlight');
-        },
+      restoreFullHp: () => {
+        this.isDead = false;
+        this.stats.hp = this.stats.maxHp;
+        this.renderStats();
       },
-      {
-        label: 'Full Heal',
-        run: () => {
-          this.isDead = false;
-          this.stats.hp = this.stats.maxHp;
-          this.renderStats();
-          this.addLog('DEV: Restored full HP.', 'highlight');
-        },
+      toggleFov: () => {
+        this.fov.enabled = !this.fov.enabled;
+        this.renderLevelPanel();
       },
-      {
-        label: 'Toggle God Mode',
-        run: () => {
-          this.godMode = !this.godMode;
-          this.addLog(`DEV: God Mode ${this.godMode ? 'ON' : 'OFF'}.`, 'highlight');
-        },
+      toggleRain: () => {
+        this.rain.enabled = !this.rain.enabled;
+        this.renderLevelPanel();
       },
-      {
-        label: '+Cryo-Case',
-        run: () => {
-          if (this.inventory.length < 9) {
-            this.inventory.push(createItem('cryo_case'));
-            this.renderStats();
-            this.renderInventory();
-            this.addLog('DEV: Added Cryo-Stasis Case.', 'highlight');
-          }
-        },
-      },
-      {
-        label: '+Scalpel (+13)',
-        run: () => {
-          if (this.inventory.length < 9) {
-            this.inventory.push(createItem('singularity_scalpel'));
-            this.renderInventory();
-            this.addLog('DEV: Added Singularity Scalpel.', 'highlight');
-          }
-        },
-      },
-      {
-        label: '+B4 Prime Roe',
-        run: () => {
-          if (this.inventory.length < 9) {
-            this.inventory.push({
-              id: `dev-roe-${Date.now()}`,
-              name: 'Sovereign Prime Roe',
-              description: 'Priceless golden B4 caviar coveted by megacorp boardroom billionaires.',
-              glyph: '%',
-              fg: { r: 255, g: 220, b: 95 },
-              category: 'meat',
-              freshness: 100,
-              maxFreshness: 100,
-              decayPerTurn: 0.43,
-              cutQuality: 'clean',
-              baseMeatValue: 380,
-              meatTier: 3,
-            });
-            this.renderInventory();
-            this.addLog('DEV: Added 100% Sovereign Prime Roe (Clean Cut).', 'highlight');
-          }
-        },
-      },
-      {
-        label: 'Toggle FOV',
-        run: () => {
-          this.fov.enabled = !this.fov.enabled;
-          this.renderLevelPanel();
-        },
-      },
-      {
-        label: 'Toggle Rain',
-        run: () => {
-          this.rain.enabled = !this.rain.enabled;
-          this.renderLevelPanel();
-        },
-      },
-    ];
+      renderStats: () => this.renderStats(),
+      renderInventory: () => this.renderInventory(),
+      log: (t, tone) => this.addLog(t, tone),
+    });
   }
 
   // --- Main Loop & HUD Sync ---

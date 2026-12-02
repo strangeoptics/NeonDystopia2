@@ -1,5 +1,4 @@
-import { ContractSpec, Item, PlayerStats } from '../types';
-import { LogFn } from './npcSystem';
+import { ContractSpec, Item, LogFn, PlayerStats } from '../types';
 
 const CONTRACT_POOL: Array<{ minRep: number; spec: Omit<ContractSpec, 'id'> }> = [
   {

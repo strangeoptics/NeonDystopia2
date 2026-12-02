@@ -2,7 +2,7 @@ import { FovSystem, Visibility } from './fov';
 import { LightingSystem, shadeColor, ViewportBounds } from './lighting';
 import { RainSystem } from './rain';
 import { Entity, RGB, Tile, Vehicle, WorldData, WorldItem } from './types';
-import { GROUND_Z } from './world/tiles';
+import { findSurfaceZ, GROUND_Z } from './world/tiles';
 
 const LUT_LEN = 10;
 const makeDepthLut = (base: number): number[] =>
@@ -15,6 +15,12 @@ const LUT_GLOW = makeDepthLut(0.55);
 const LUT_OVERHEAD_NEON = makeDepthLut(0.86);
 const LUT_NEON_SIGN = makeDepthLut(0.65);
 const LUT_RAIN = makeDepthLut(0.66);
+
+const C_HEADLIGHT: RGB = { r: 255, g: 248, b: 185 };
+const C_CYAN_HEADLIGHT: RGB = { r: 175, g: 248, b: 255 };
+const C_TAILLIGHT: RGB = { r: 255, g: 56, b: 64 };
+const C_SIREN_RED: RGB = { r: 255, g: 48, b: 68 };
+const C_SIREN_BLUE: RGB = { r: 62, g: 158, b: 255 };
 
 interface QueuedNeon {
   glyph: string;
@@ -142,13 +148,7 @@ export class AsciiRenderer {
     viewZ: number
   ): CellInspection | null {
     if (x < 0 || y < 0 || x >= world.width || y >= world.height) return null;
-    let foundZ = 0;
-    for (let z = viewZ; z >= 0; z--) {
-      if (world.tiles[z][y][x].kind !== 'empty') {
-        foundZ = z;
-        break;
-      }
-    }
+    const foundZ = findSurfaceZ(world.tiles, x, y, viewZ);
 
     const tile = world.tiles[foundZ][y][x];
     const lightLevel = lighting.data[lighting.offset(foundZ, x, y) + 3];
@@ -192,6 +192,20 @@ export class AsciiRenderer {
     };
   }
 
+  private enqueueNeon(count: number, glyph: string, px: number, py: number, css: string, blur: number): number {
+    const slot = this.neonQueue[count];
+    if (slot) {
+      slot.glyph = glyph;
+      slot.px = px;
+      slot.py = py;
+      slot.css = css;
+      slot.blur = blur;
+    } else {
+      this.neonQueue.push({ glyph, px, py, css, blur });
+    }
+    return count + 1;
+  }
+
   private shadeExplored(base: RGB, depthDelta: number): string {
     const lum = base.r * 0.299 + base.g * 0.587 + base.b * 0.114;
     const depthFactor = depthLut(LUT_EXPLORED, depthDelta);
@@ -207,202 +221,110 @@ export class AsciiRenderer {
     localY: number,
     timeSec: number
   ): { glyph: string; color: RGB; bg?: RGB; emissive?: boolean } {
-    const C_HEADLIGHT: RGB = { r: 255, g: 248, b: 185 };
-    const C_TAILLIGHT: RGB = { r: 255, g: 56, b: 64 };
-    const C_SIREN_RED: RGB = { r: 255, g: 48, b: 68 };
-    const C_SIREN_BLUE: RGB = { r: 62, g: 158, b: 255 };
     const sirenRed = Math.floor(timeSec * 4) % 2 === 0;
     const isVert = vehicle.dy !== 0;
+    const len = isVert ? vehicle.height : vehicle.width;
+    const fwd = isVert
+      ? vehicle.dy < 0
+        ? localY
+        : vehicle.height - 1 - localY
+      : vehicle.dx < 0
+        ? localX
+        : vehicle.width - 1 - localX;
+    const sidePos = isVert ? localX : localY;
+    const sideLen = isVert ? vehicle.width : vehicle.height;
+    const isEdge = sidePos === 0 || sidePos === sideLen - 1;
+    const bg = vehicle.chassisBg;
 
     // 0. Underground Cyberpunk Metro Train (16x3 horizontal multi-car express)
     if (vehicle.kind === 'train') {
-      const fx = vehicle.dx < 0 ? localX : vehicle.width - 1 - localX;
-      const isEdge = localY === 0 || localY === vehicle.height - 1;
-      if (fx === 0) {
-        if (isEdge) return { glyph: 'o', color: { r: 175, g: 248, b: 255 }, bg: vehicle.chassisBg, emissive: true };
-        return { glyph: vehicle.dx < 0 ? '◄' : '►', color: vehicle.bodyColor, bg: vehicle.chassisBg, emissive: true };
+      if (fwd === 0) {
+        return isEdge
+          ? { glyph: 'o', color: C_CYAN_HEADLIGHT, bg, emissive: true }
+          : { glyph: vehicle.dx < 0 ? '◄' : '►', color: vehicle.bodyColor, bg, emissive: true };
       }
-      if (fx === vehicle.width - 1) {
-        if (isEdge) return { glyph: '▪', color: C_TAILLIGHT, bg: vehicle.chassisBg, emissive: true };
-        return { glyph: '│', color: vehicle.bodyColor, bg: vehicle.chassisBg };
+      if (fwd === len - 1) {
+        return isEdge
+          ? { glyph: '▪', color: C_TAILLIGHT, bg, emissive: true }
+          : { glyph: '│', color: vehicle.bodyColor, bg };
       }
-      // Coupler joints between train cars
-      if (fx === 5 || fx === 10) {
-        return { glyph: isEdge ? '─' : '╬', color: vehicle.trimColor, bg: vehicle.chassisBg };
+      if (fwd === 5 || fwd === 10) {
+        return { glyph: isEdge ? '─' : '╬', color: vehicle.trimColor, bg };
       }
-      if (isEdge) {
-        return { glyph: '═', color: vehicle.bodyColor, bg: vehicle.chassisBg };
-      }
-      // Lit passenger windows
-      return { glyph: '▒', color: vehicle.glassColor, bg: vehicle.chassisBg, emissive: true };
+      return isEdge
+        ? { glyph: '═', color: vehicle.bodyColor, bg }
+        : { glyph: '▒', color: vehicle.glassColor, bg, emissive: true };
     }
 
     // 1. Cyber-Bike (1x3 vertical or 3x1 horizontal)
     if (vehicle.kind === 'bike') {
-      if (isVert) {
-        const isFront = vehicle.dy < 0 ? localY === 0 : localY === vehicle.height - 1;
-        const isRear = vehicle.dy < 0 ? localY === vehicle.height - 1 : localY === 0;
-        if (isFront) {
-          return { glyph: vehicle.dy < 0 ? '▲' : '▼', color: { r: 175, g: 248, b: 255 }, emissive: true };
-        }
-        if (isRear) {
-          return { glyph: '▪', color: C_TAILLIGHT, emissive: true };
-        }
-        return { glyph: '║', color: vehicle.bodyColor, bg: vehicle.chassisBg, emissive: true };
-      } else {
-        const isFront = vehicle.dx < 0 ? localX === 0 : localX === vehicle.width - 1;
-        const isRear = vehicle.dx < 0 ? localX === vehicle.width - 1 : localX === 0;
-        if (isFront) {
-          return { glyph: vehicle.dx < 0 ? '◄' : '►', color: { r: 175, g: 248, b: 255 }, emissive: true };
-        }
-        if (isRear) {
-          return { glyph: '▪', color: C_TAILLIGHT, emissive: true };
-        }
-        return { glyph: '═', color: vehicle.bodyColor, bg: vehicle.chassisBg, emissive: true };
+      if (fwd === 0) {
+        const nose = isVert ? (vehicle.dy < 0 ? '▲' : '▼') : vehicle.dx < 0 ? '◄' : '►';
+        return { glyph: nose, color: C_CYAN_HEADLIGHT, emissive: true };
       }
+      if (fwd === len - 1) {
+        return { glyph: '▪', color: C_TAILLIGHT, emissive: true };
+      }
+      return { glyph: isVert ? '║' : '═', color: vehicle.bodyColor, bg, emissive: true };
     }
 
     // 2. Heavy Cargo Truck (3x7 vertical or 7x3 horizontal)
     if (vehicle.kind === 'truck') {
-      if (isVert) {
-        // Normalize y from front (0) to rear (height - 1)
-        const fy = vehicle.dy < 0 ? localY : vehicle.height - 1 - localY;
-        const isEdge = localX === 0 || localX === vehicle.width - 1;
-        if (fy === 0) {
-          if (isEdge) return { glyph: 'o', color: C_HEADLIGHT, bg: vehicle.chassisBg, emissive: true };
-          return { glyph: vehicle.dy < 0 ? '▀' : '▄', color: vehicle.bodyColor, bg: vehicle.chassisBg };
-        }
-        if (fy === 1) {
-          return isEdge
-            ? { glyph: '║', color: vehicle.bodyColor, bg: vehicle.chassisBg }
-            : { glyph: '▓', color: vehicle.glassColor, bg: vehicle.chassisBg };
-        }
-        if (fy === 2) {
-          return isEdge
-            ? { glyph: localX === 0 ? '╠' : '╣', color: vehicle.trimColor, bg: vehicle.chassisBg }
-            : { glyph: '═', color: vehicle.trimColor, bg: vehicle.chassisBg };
-        }
-        if (fy === vehicle.height - 1) {
-          if (isEdge) return { glyph: '▪', color: C_TAILLIGHT, bg: vehicle.chassisBg, emissive: true };
-          return { glyph: vehicle.dy < 0 ? '▄' : '▀', color: vehicle.bodyColor, bg: vehicle.chassisBg };
-        }
-        // Armored cargo container ribs
-        return isEdge
-          ? { glyph: '║', color: vehicle.bodyColor, bg: vehicle.chassisBg }
-          : { glyph: fy % 2 === 1 ? '╬' : '▒', color: vehicle.trimColor, bg: vehicle.chassisBg };
-      } else {
-        // Normalize x from front (0) to rear (width - 1)
-        const fx = vehicle.dx < 0 ? localX : vehicle.width - 1 - localX;
-        const isEdge = localY === 0 || localY === vehicle.height - 1;
-        if (fx === 0) {
-          if (isEdge) return { glyph: 'o', color: C_HEADLIGHT, bg: vehicle.chassisBg, emissive: true };
-          return { glyph: '█', color: vehicle.bodyColor, bg: vehicle.chassisBg };
-        }
-        if (fx === 1) {
-          return isEdge
-            ? { glyph: '═', color: vehicle.bodyColor, bg: vehicle.chassisBg }
-            : { glyph: '▓', color: vehicle.glassColor, bg: vehicle.chassisBg };
-        }
-        if (fx === 2) {
-          return isEdge
-            ? { glyph: localY === 0 ? '╦' : '╩', color: vehicle.trimColor, bg: vehicle.chassisBg }
-            : { glyph: '║', color: vehicle.trimColor, bg: vehicle.chassisBg };
-        }
-        if (fx === vehicle.width - 1) {
-          if (isEdge) return { glyph: '▪', color: C_TAILLIGHT, bg: vehicle.chassisBg, emissive: true };
-          return { glyph: '║', color: vehicle.bodyColor, bg: vehicle.chassisBg };
-        }
-        return isEdge
-          ? { glyph: '═', color: vehicle.bodyColor, bg: vehicle.chassisBg }
-          : { glyph: fx % 2 === 1 ? '╬' : '▒', color: vehicle.trimColor, bg: vehicle.chassisBg };
+      const sideRail = isVert ? '║' : '═';
+      if (fwd === 0) {
+        if (isEdge) return { glyph: 'o', color: C_HEADLIGHT, bg, emissive: true };
+        const frontGlyph = isVert ? (vehicle.dy < 0 ? '▀' : '▄') : '█';
+        return { glyph: frontGlyph, color: vehicle.bodyColor, bg };
       }
+      if (fwd === 1) {
+        return isEdge
+          ? { glyph: sideRail, color: vehicle.bodyColor, bg }
+          : { glyph: '▓', color: vehicle.glassColor, bg };
+      }
+      if (fwd === 2) {
+        const ribEdge = isVert ? (sidePos === 0 ? '╠' : '╣') : sidePos === 0 ? '╦' : '╩';
+        return { glyph: isEdge ? ribEdge : isVert ? '═' : '║', color: vehicle.trimColor, bg };
+      }
+      if (fwd === len - 1) {
+        if (isEdge) return { glyph: '▪', color: C_TAILLIGHT, bg, emissive: true };
+        const rearGlyph = isVert ? (vehicle.dy < 0 ? '▄' : '▀') : '║';
+        return { glyph: rearGlyph, color: vehicle.bodyColor, bg };
+      }
+      return isEdge
+        ? { glyph: sideRail, color: vehicle.bodyColor, bg }
+        : { glyph: fwd % 2 === 1 ? '╬' : '▒', color: vehicle.trimColor, bg };
     }
 
     // 3. Taxi / Autonomous Sedan & Corp-Cruiser (3x5 vertical or 5x3 horizontal)
-    if (isVert) {
-      const fy = vehicle.dy < 0 ? localY : vehicle.height - 1 - localY;
-      const isLeft = localX === 0;
-      const isRight = localX === vehicle.width - 1;
-      const isEdge = isLeft || isRight;
-
-      if (fy === 0) {
-        if (isEdge) return { glyph: 'o', color: C_HEADLIGHT, bg: vehicle.chassisBg, emissive: true };
-        return { glyph: vehicle.dy < 0 ? '▀' : '▄', color: vehicle.bodyColor, bg: vehicle.chassisBg };
-      }
-      if (fy === 1) {
-        return isEdge
-          ? { glyph: '║', color: vehicle.bodyColor, bg: vehicle.chassisBg }
-          : { glyph: '▓', color: vehicle.glassColor, bg: vehicle.chassisBg };
-      }
-      if (fy === 2) {
-        if (isEdge) return { glyph: '║', color: vehicle.bodyColor, bg: vehicle.chassisBg };
-        if (vehicle.kind === 'cruiser') {
-          return { glyph: '≡', color: sirenRed ? C_SIREN_RED : C_SIREN_BLUE, bg: vehicle.chassisBg, emissive: true };
-        }
-        return { glyph: '≡', color: vehicle.trimColor, bg: vehicle.chassisBg, emissive: true };
-      }
-      if (fy === 3) {
-        return isEdge
-          ? { glyph: '║', color: vehicle.bodyColor, bg: vehicle.chassisBg }
-          : { glyph: '▒', color: vehicle.glassColor, bg: vehicle.chassisBg };
-      }
-      // Rear bumper + red taillights
-      if (isEdge) return { glyph: '▪', color: C_TAILLIGHT, bg: vehicle.chassisBg, emissive: true };
-      return { glyph: vehicle.dy < 0 ? '▄' : '▀', color: vehicle.bodyColor, bg: vehicle.chassisBg };
-    } else {
-      const fx = vehicle.dx < 0 ? localX : vehicle.width - 1 - localX;
-      const isTop = localY === 0;
-      const isBottom = localY === vehicle.height - 1;
-      const isEdge = isTop || isBottom;
-
-      if (fx === 0) {
-        if (isEdge) return { glyph: 'o', color: C_HEADLIGHT, bg: vehicle.chassisBg, emissive: true };
-        return { glyph: vehicle.dx < 0 ? '◄' : '►', color: vehicle.bodyColor, bg: vehicle.chassisBg };
-      }
-      if (fx === 1) {
-        return isEdge
-          ? { glyph: '─', color: vehicle.bodyColor, bg: vehicle.chassisBg }
-          : { glyph: '▓', color: vehicle.glassColor, bg: vehicle.chassisBg };
-      }
-      if (fx === 2) {
-        if (isEdge) return { glyph: '─', color: vehicle.bodyColor, bg: vehicle.chassisBg };
-        if (vehicle.kind === 'cruiser') {
-          return { glyph: '≡', color: sirenRed ? C_SIREN_RED : C_SIREN_BLUE, bg: vehicle.chassisBg, emissive: true };
-        }
-        return { glyph: '≡', color: vehicle.trimColor, bg: vehicle.chassisBg, emissive: true };
-      }
-      if (fx === 3) {
-        return isEdge
-          ? { glyph: '─', color: vehicle.bodyColor, bg: vehicle.chassisBg }
-          : { glyph: '▒', color: vehicle.glassColor, bg: vehicle.chassisBg };
-      }
-      // Rear bumper + red taillights
-      if (isEdge) return { glyph: '▪', color: C_TAILLIGHT, bg: vehicle.chassisBg, emissive: true };
-      return { glyph: '│', color: vehicle.bodyColor, bg: vehicle.chassisBg };
+    const sideRail = isVert ? '║' : '─';
+    if (fwd === 0) {
+      if (isEdge) return { glyph: 'o', color: C_HEADLIGHT, bg, emissive: true };
+      const frontGlyph = isVert ? (vehicle.dy < 0 ? '▀' : '▄') : vehicle.dx < 0 ? '◄' : '►';
+      return { glyph: frontGlyph, color: vehicle.bodyColor, bg };
     }
+    if (fwd === 1) {
+      return isEdge
+        ? { glyph: sideRail, color: vehicle.bodyColor, bg }
+        : { glyph: '▓', color: vehicle.glassColor, bg };
+    }
+    if (fwd === 2) {
+      if (isEdge) return { glyph: sideRail, color: vehicle.bodyColor, bg };
+      const roofColor = vehicle.kind === 'cruiser' ? (sirenRed ? C_SIREN_RED : C_SIREN_BLUE) : vehicle.trimColor;
+      return { glyph: '≡', color: roofColor, bg, emissive: true };
+    }
+    if (fwd === 3) {
+      return isEdge
+        ? { glyph: sideRail, color: vehicle.bodyColor, bg }
+        : { glyph: '▒', color: vehicle.glassColor, bg };
+    }
+    if (isEdge) return { glyph: '▪', color: C_TAILLIGHT, bg, emissive: true };
+    const rearGlyph = isVert ? (vehicle.dy < 0 ? '▄' : '▀') : '│';
+    return { glyph: rearGlyph, color: vehicle.bodyColor, bg };
   }
 
-  public render(
-    world: WorldData,
-    lighting: LightingSystem,
-    fov: FovSystem,
-    viewZ: number,
-    hoverTile: { x: number; y: number } | null,
-    timeSec = 0,
-    rain?: RainSystem
-  ): void {
-    const ctx = this.ctx;
-    const totalW = this.viewCols * this.cellW;
-    const totalH = this.viewRows * this.cellH;
+  private rebuildSpatialMaps(world: WorldData, viewZ: number): void {
     const wWidth = world.width;
-    const wHeight = world.height;
-    const planeCells = wWidth * wHeight;
-    const lData = lighting.data;
-
-    ctx.fillStyle = '#000000';
-    ctx.fillRect(0, 0, totalW, totalH);
-
-    // Populate reusable numeric spatial maps (only visible Z-slice & viewport)
+    const planeCells = wWidth * world.height;
     const minZ = viewZ < GROUND_Z ? viewZ : GROUND_Z;
     const maxX = this.camX + this.viewCols - 1;
     const maxY = this.camY + this.viewRows - 1;
@@ -442,6 +364,29 @@ export class AsciiRenderer {
         }
       }
     }
+  }
+
+  public render(
+    world: WorldData,
+    lighting: LightingSystem,
+    fov: FovSystem,
+    viewZ: number,
+    hoverTile: { x: number; y: number } | null,
+    timeSec = 0,
+    rain?: RainSystem
+  ): void {
+    const ctx = this.ctx;
+    const totalW = this.viewCols * this.cellW;
+    const totalH = this.viewRows * this.cellH;
+    const wWidth = world.width;
+    const wHeight = world.height;
+    const planeCells = wWidth * wHeight;
+    const lData = lighting.data;
+
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, totalW, totalH);
+
+    this.rebuildSpatialMaps(world, viewZ);
 
     const rainEnabled = Boolean(rain && rain.enabled);
     if (rainEnabled) {
@@ -460,13 +405,7 @@ export class AsciiRenderer {
         if (x >= wWidth) continue;
         const px = col * this.cellW + this.cellW * 0.5;
 
-        let foundZ = 0;
-        for (let z = viewZ; z >= 0; z--) {
-          if (world.tiles[z][y][x].kind !== 'empty') {
-            foundZ = z;
-            break;
-          }
-        }
+        const foundZ = findSurfaceZ(world.tiles, x, y, viewZ);
 
         const depthDelta = viewZ - foundZ;
         const tile = world.tiles[foundZ][y][x];
@@ -576,17 +515,7 @@ export class AsciiRenderer {
             ctx.fillStyle = `rgba(${nr}, ${ng}, ${nb}, ${(0.18 * upAtten).toFixed(3)})`;
             ctx.fillRect(col * this.cellW, row * this.cellH, this.cellW, this.cellH);
             const neonCss = `rgb(${nr}, ${ng}, ${nb})`;
-            const slot = this.neonQueue[neonCount];
-            if (slot) {
-              slot.glyph = overheadNeon.tile.glyph;
-              slot.px = px;
-              slot.py = py;
-              slot.css = neonCss;
-              slot.blur = 7;
-            } else {
-              this.neonQueue.push({ glyph: overheadNeon.tile.glyph, px, py, css: neonCss, blur: 7 });
-            }
-            neonCount++;
+            neonCount = this.enqueueNeon(neonCount, overheadNeon.tile.glyph, px, py, neonCss, 7);
             continue;
           }
 
@@ -611,17 +540,7 @@ export class AsciiRenderer {
           ctx.fillRect(col * this.cellW, row * this.cellH, this.cellW, this.cellH);
           const neonCss = `rgb(${nr}, ${ng}, ${nb})`;
           const blur = depthDelta === 0 ? 10 : 5;
-          const slot = this.neonQueue[neonCount];
-          if (slot) {
-            slot.glyph = tile.glyph;
-            slot.px = px;
-            slot.py = py;
-            slot.css = neonCss;
-            slot.blur = blur;
-          } else {
-            this.neonQueue.push({ glyph: tile.glyph, px, py, css: neonCss, blur });
-          }
-          neonCount++;
+          neonCount = this.enqueueNeon(neonCount, tile.glyph, px, py, neonCss, blur);
           continue;
         }
 

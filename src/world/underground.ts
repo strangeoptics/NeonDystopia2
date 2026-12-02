@@ -26,7 +26,7 @@ import {
 } from './tiles';
 
 /**
- * B1 — Undercity Metro Station (z = 2):
+ * B1 — Undercity Metro Station (z = 3):
  * Connects Main Ave SUB kiosk (41,26) and East Kowloon SUB kiosk (68,28)
  * with a live 16-tile Maglev Express train racing through the tunnel.
  */

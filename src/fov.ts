@@ -1,4 +1,5 @@
 import { WorldData } from './types';
+import { findSurfaceZ } from './world/tiles';
 
 export type Visibility = 0 | 1 | 2; // 0 = unseen, 1 = explored (memory), 2 = currently visible
 
@@ -83,14 +84,12 @@ export class FovSystem {
     }
 
     // If open air on viewZ, look straight down and mark the visible ground/lower floor tile too
-    if (world.tiles[viewZ][y][x].kind === 'empty') {
-      for (let z = viewZ - 1; z >= 0; z--) {
-        if (world.tiles[z][y][x].kind !== 'empty') {
-          this.visible[z][idx] = 1;
-          if (this.writeExplored) {
-            this.explored[z][idx] = 1;
-          }
-          break;
+    if (world.tiles[viewZ][y][x].kind === 'empty' && viewZ > 0) {
+      const belowZ = findSurfaceZ(world.tiles, x, y, viewZ - 1);
+      if (world.tiles[belowZ][y][x].kind !== 'empty') {
+        this.visible[belowZ][idx] = 1;
+        if (this.writeExplored) {
+          this.explored[belowZ][idx] = 1;
         }
       }
     }

@@ -1,6 +1,7 @@
 import { createItem, ItemTemplateId } from '../data/items';
 import { ContractSpec, Item, PlayerArchetype, PlayerArchetypeId, PlayerStats, SaveSlotData, WorldData } from '../types';
 import { openTile } from '../world/tiles';
+import { cloneItem, recomputePlayerStats } from './inventorySystem';
 
 const STORAGE_KEY = 'neondystopia_saves_v1';
 const ACTIVE_ID_KEY = 'neondystopia_active_save_v1';
@@ -58,29 +59,35 @@ export function createStartingLoadout(archetypeId: PlayerArchetypeId): { stats: 
     return it;
   });
 
-  let atk = arch.baseAttack;
-  let def = arch.baseDefense;
-  for (const it of inventory) {
-    if (it.equipped) {
-      if (it.attackBonus) atk += it.attackBonus;
-      if (it.defenseBonus) def += it.defenseBonus;
-    }
-  }
-
-  return {
-    stats: {
-      hp: arch.hp,
-      maxHp: arch.hp,
-      baseAttack: arch.baseAttack,
-      baseDefense: arch.baseDefense,
-      attack: atk,
-      defense: def,
-      cryptos: arch.cryptos,
-      reputation: 0,
-      deliveries: 0,
-    },
-    inventory,
+  const stats: PlayerStats = {
+    hp: arch.hp,
+    maxHp: arch.hp,
+    baseAttack: arch.baseAttack,
+    baseDefense: arch.baseDefense,
+    attack: arch.baseAttack,
+    defense: arch.baseDefense,
+    cryptos: arch.cryptos,
+    reputation: 0,
+    deliveries: 0,
   };
+  recomputePlayerStats(stats, inventory);
+
+  return { stats, inventory };
+}
+
+export interface SaveSnapshotInput {
+  id: string;
+  playerName: string;
+  archetypeId: PlayerArchetypeId;
+  playerPos: { x: number; y: number; z: number };
+  stats: PlayerStats;
+  inventory: Item[];
+  activeContract: ContractSpec;
+  fovEnabled: boolean;
+  rainEnabled: boolean;
+  world: WorldData;
+  defeatedEnemyIds: string[];
+  openedTiles?: Iterable<string>;
 }
 
 export class SaveSystem {
@@ -168,38 +175,25 @@ export class SaveSystem {
     }
   }
 
-  public createNewSlotSnapshot(
-    id: string,
-    playerName: string,
-    archetypeId: PlayerArchetypeId,
-    playerPos: { x: number; y: number; z: number },
-    stats: PlayerStats,
-    inventory: Item[],
-    activeContract: ContractSpec,
-    fovEnabled: boolean,
-    rainEnabled: boolean,
-    world: WorldData,
-    defeatedEnemyIds: string[],
-    openedTiles?: Iterable<string>
-  ): SaveSlotData {
+  public createNewSlotSnapshot(input: SaveSnapshotInput): SaveSlotData {
     return {
-      id,
-      playerName,
-      archetypeId,
+      id: input.id,
+      playerName: input.playerName,
+      archetypeId: input.archetypeId,
       savedAt: Date.now(),
-      playerPos: { ...playerPos },
-      stats: { ...stats },
-      inventory: inventory.map((it) => ({ ...it, fg: { ...it.fg } })),
-      activeContract: { ...activeContract },
-      fovEnabled,
-      rainEnabled,
-      openedTiles: openedTiles ? Array.from(openedTiles) : this.collectOpenedTiles(world),
-      defeatedEnemyIds: [...defeatedEnemyIds],
-      worldItems: world.items.map((wi) => ({
+      playerPos: { ...input.playerPos },
+      stats: { ...input.stats },
+      inventory: input.inventory.map(cloneItem),
+      activeContract: { ...input.activeContract },
+      fovEnabled: input.fovEnabled,
+      rainEnabled: input.rainEnabled,
+      openedTiles: input.openedTiles ? Array.from(input.openedTiles) : this.collectOpenedTiles(input.world),
+      defeatedEnemyIds: [...input.defeatedEnemyIds],
+      worldItems: input.world.items.map((wi) => ({
         x: wi.x,
         y: wi.y,
         z: wi.z,
-        item: { ...wi.item, fg: { ...wi.item.fg } },
+        item: cloneItem(wi.item),
       })),
     };
   }

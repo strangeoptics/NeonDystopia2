@@ -60,12 +60,12 @@ export class HudView {
     const c = state.activeContract;
     const peekLine =
       state.viewZOffset !== 0
-        ? `<div class="key-row" style="color:#5ce1e6;font-weight:bold"><span>PEEKING</span><span>${state.viewFloorName} (${state.viewZOffset > 0 ? `+${state.viewZOffset}` : state.viewZOffset}F)</span></div>`
+        ? `<div class="key-row" style="color:#5ce1e6;font-weight:bold"><span>PEEKING</span><span>${escapeHtml(state.viewFloorName)} (${state.viewZOffset > 0 ? `+${state.viewZOffset}` : state.viewZOffset}F)</span></div>`
         : '';
     this.levelBody.innerHTML = `
-      <div class="floor-badge">${state.floorName} (Z=${state.z})</div>
+      <div class="floor-badge">${escapeHtml(state.floorName)} (Z=${state.z})</div>
       ${peekLine}
-      <div class="key-row"><span>District</span><span class="key-cap">${state.district}</span></div>
+      <div class="key-row"><span>District</span><span class="key-cap">${escapeHtml(state.district)}</span></div>
       <div class="key-row"><span>Pos</span><span class="key-cap">${state.x}, ${state.y}</span></div>
       <div style="height:6px"></div>
       <div class="key-row"><span>Move (8-dir)</span><span class="key-cap">WASD/Arrows/Num</span></div>
@@ -74,7 +74,7 @@ export class HudView {
       <div class="key-row"><span>FOV / Rain</span><span class="key-cap">F(${state.fovEnabled ? 'ON' : 'OFF'}) T(${state.rainEnabled ? 'ON' : 'OFF'})</span></div>
       <div class="contract-box">
         <div class="contract-title">Contract (+${c.bonusCryptos}₵ · +${c.bonusRep} Rep)</div>
-        <div class="contract-detail">${c.targetMeatName} (≥${c.minFreshness}%) → ${c.restaurantName}</div>
+        <div class="contract-detail">${escapeHtml(c.targetMeatName)} (≥${c.minFreshness}%) → ${escapeHtml(c.restaurantName)}</div>
       </div>
     `;
   }
@@ -194,9 +194,9 @@ export class HudView {
 
     if (info.visibility === 1) {
       this.setMouseviewHtml(`
-        <div class="mv-title">${info.tile.name}</div>
+        <div class="mv-title">${escapeHtml(info.tile.name)}</div>
         <div class="mv-meta">${levelTag} · Last Seen (Memory) · (${info.x}, ${info.y})</div>
-        <div class="mv-desc">${info.tile.description}</div>
+        <div class="mv-desc">${escapeHtml(info.tile.description)}</div>
       `);
       return;
     }
@@ -233,9 +233,9 @@ export class HudView {
     }
 
     this.setMouseviewHtml(`
-      <div class="mv-title">${title}</div>
+      <div class="mv-title">${escapeHtml(title)}</div>
       <div class="mv-meta">${levelTag} · Light ${lightPct}% · (${info.x}, ${info.y})</div>
-      <div class="mv-desc">${desc}</div>
+      <div class="mv-desc">${escapeHtml(desc)}</div>
     `);
   }
 }

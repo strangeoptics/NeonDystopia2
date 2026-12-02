@@ -430,8 +430,6 @@ export const NPC_TEMPLATES: Record<NpcTemplateId, NpcBlueprint> = {
   },
 };
 
-let nextNpcUid = 1;
-
 export function spawnNpc(
   templateId: NpcTemplateId,
   x: number,
@@ -441,7 +439,7 @@ export function spawnNpc(
 ): Entity {
   const tpl = NPC_TEMPLATES[templateId];
   return {
-    id: `${templateId}-${nextNpcUid++}`,
+    id: `${templateId}@${z},${x},${y}`,
     ...tpl,
     fg: { ...tpl.fg },
     dialogue: tpl.dialogue ? [...tpl.dialogue] : undefined,

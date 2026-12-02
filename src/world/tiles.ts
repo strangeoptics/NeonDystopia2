@@ -53,6 +53,18 @@ export function emptyTile(): Tile {
 }
 
 /**
+ * Finds the highest Z-level at or below `fromZ` that contains a non-empty tile at `(x, y)`.
+ */
+export function findSurfaceZ(tiles: Tile[][][], x: number, y: number, fromZ: number): number {
+  for (let z = fromZ; z >= 0; z--) {
+    if (tiles[z][y][x].kind !== 'empty') {
+      return z;
+    }
+  }
+  return 0;
+}
+
+/**
  * Transitions a closed door or capsule hatch tile to its open state.
  * Returns the opened kind ('door' | 'hatch') or null if the tile was not closed.
  */

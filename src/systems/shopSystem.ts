@@ -1,6 +1,6 @@
 import { createItem, ITEM_TEMPLATES, ItemTemplateId } from '../data/items';
-import { Item, PlayerStats } from '../types';
-import { LogFn } from './npcSystem';
+import { Item, LogFn, PlayerStats } from '../types';
+import { MAX_INVENTORY_SLOTS } from './inventorySystem';
 
 export interface ShopOffer {
   id: string;
@@ -33,8 +33,8 @@ export function buyShopOffer(
     log(`Not enough Cryptos for ${tpl.name} (need ${offer.price}₵, you have ${stats.cryptos}₵).`, 'danger');
     return false;
   }
-  if (inventory.length >= 9) {
-    log('Your inventory is full (max 9 items). Drop something first.', 'danger');
+  if (inventory.length >= MAX_INVENTORY_SLOTS) {
+    log(`Your inventory is full (max ${MAX_INVENTORY_SLOTS} items). Drop something first.`, 'danger');
     return false;
   }
 

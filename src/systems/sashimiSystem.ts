@@ -1,5 +1,4 @@
-import { CutQuality, Entity, Item, WorldItem } from '../types';
-import { LogFn } from './npcSystem';
+import { CutQuality, Entity, Item, LogFn, WorldItem } from '../types';
 
 export interface FreshnessGrade {
   label: 'Prime' | 'Fresh' | 'Stale' | 'Spoiled';

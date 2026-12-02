@@ -1,6 +1,11 @@
-import { Entity, Item, PlayerStats, WorldData } from '../types';
-import { LogFn } from './npcSystem';
+import { Entity, Item, LogFn, PlayerStats, WorldData } from '../types';
 import { calculateMeatValue, CUT_QUALITY_META, getFreshnessGrade } from './sashimiSystem';
+
+export const MAX_INVENTORY_SLOTS = 9;
+
+export function cloneItem(item: Item): Item {
+  return { ...item, fg: { ...item.fg } };
+}
 
 export interface InventoryChangeResult {
   statsChanged: boolean;
@@ -46,9 +51,9 @@ export function pickupGroundItem(
     return { statsChanged: true, inventoryChanged: false };
   }
 
-  if (inventory.length >= 9) {
+  if (inventory.length >= MAX_INVENTORY_SLOTS) {
     world.items.push(found);
-    log('Your inventory is full (max 9 items). Drop something first.', 'highlight');
+    log(`Your inventory is full (max ${MAX_INVENTORY_SLOTS} items). Drop something first.`, 'highlight');
     return { statsChanged: false, inventoryChanged: false };
   }
 

@@ -8,6 +8,20 @@ export interface ViewportBounds {
   maxY: number;
 }
 
+interface LightPassSpec {
+  z: number;
+  x: number;
+  y: number;
+  radius: number;
+  intensity: number;
+  cr: number;
+  cg: number;
+  cb: number;
+  dirX?: number;
+  dirY?: number;
+  coneCos?: number;
+}
+
 interface CachedFlickerCell {
   offset: number; // index into Float32Array (multiple of 4)
   falloff: number;
@@ -122,70 +136,37 @@ export class LightingSystem {
 
     // 2. Bake static lights (non-flickering directly into staticData; flickering into cached cell lists)
     this.flickerLights = [];
+    const fullBounds: ViewportBounds = { minX: 0, minY: 0, maxX: width - 1, maxY: height - 1 };
 
     for (const light of world.lights) {
-      const rCeil = Math.ceil(light.radius);
-      const lx = Math.round(light.x);
-      const ly = Math.round(light.y);
-      const yStart = Math.max(0, ly - rCeil);
-      const yEnd = Math.min(height - 1, ly + rCeil);
-      const xStart = Math.max(0, lx - rCeil);
-      const xEnd = Math.min(width - 1, lx + rCeil);
-
-      const colorR = (light.color.r / 255) * 1.15;
-      const colorG = (light.color.g / 255) * 1.15;
-      const colorB = (light.color.b / 255) * 1.15;
-      const planeOff = light.z * this.planeStride;
-
       const flickerCells: CachedFlickerCell[] | null = light.flicker ? [] : null;
+      const bounds = this.rasterizeLight(
+        world,
+        {
+          z: light.z,
+          x: light.x,
+          y: light.y,
+          radius: light.radius,
+          intensity: light.intensity,
+          cr: light.color.r,
+          cg: light.color.g,
+          cb: light.color.b,
+          dirX: light.dirX,
+          dirY: light.dirY,
+          coneCos: light.coneCos,
+        },
+        fullBounds,
+        buf,
+        flickerCells
+      );
 
-      for (let ty = yStart; ty <= yEnd; ty++) {
-        const dy = ty - ly;
-        const rowOff = planeOff + ty * this.rowStride;
-        for (let tx = xStart; tx <= xEnd; tx++) {
-          const dx = tx - lx;
-          const dist = Math.hypot(dx, dy);
-          if (dist > light.radius) continue;
-
-          let coneWeight = 1.0;
-          if (light.coneCos !== undefined && (light.dirX || light.dirY) && dist > 0.6) {
-            const dot = (dx * (light.dirX ?? 0) + dy * (light.dirY ?? 0)) / dist;
-            if (dot < light.coneCos) continue;
-            coneWeight = Math.min(1.0, ((dot - light.coneCos) / (1 - light.coneCos)) * 1.35 + 0.15);
-          }
-
-          if (dist > 1.2 && !hasLineOfSight(world, light.z, lx, ly, tx, ty)) {
-            continue;
-          }
-
-          const norm = 1 - dist / light.radius;
-          const falloff = norm * norm * light.intensity * coneWeight;
-          const off = rowOff + tx * 4;
-
-          if (flickerCells) {
-            flickerCells.push({
-              offset: off,
-              falloff,
-              addR: colorR * falloff,
-              addG: colorG * falloff,
-              addB: colorB * falloff,
-            });
-          } else {
-            buf[off] = Math.min(1.45, buf[off] + colorR * falloff);
-            buf[off + 1] = Math.min(1.45, buf[off + 1] + colorG * falloff);
-            buf[off + 2] = Math.min(1.45, buf[off + 2] + colorB * falloff);
-            buf[off + 3] = Math.min(1.45, buf[off + 3] + falloff);
-          }
-        }
-      }
-
-      if (flickerCells && flickerCells.length > 0) {
+      if (bounds && flickerCells && flickerCells.length > 0) {
         this.flickerLights.push({
           z: light.z,
-          minX: xStart,
-          maxX: xEnd,
-          minY: yStart,
-          maxY: yEnd,
+          minX: bounds.minX,
+          maxX: bounds.maxX,
+          minY: bounds.minY,
+          maxY: bounds.maxY,
           cells: flickerCells,
         });
       }
@@ -194,42 +175,33 @@ export class LightingSystem {
     this.staticDirty = false;
   }
 
-  private applyDynamicLight(
+  private rasterizeLight(
     world: WorldData,
-    z: number,
-    lxFloat: number,
-    lyFloat: number,
-    radius: number,
-    intensity: number,
-    cr: number,
-    cg: number,
-    cb: number,
-    minX: number,
-    minY: number,
-    maxX: number,
-    maxY: number,
-    dirX = 0,
-    dirY = 0,
-    coneCos?: number
-  ): void {
-    const rCeil = Math.ceil(radius);
-    const lx = Math.round(lxFloat);
-    const ly = Math.round(lyFloat);
+    spec: LightPassSpec,
+    clip: ViewportBounds,
+    targetBuf: Float32Array,
+    flickerCells: CachedFlickerCell[] | null = null
+  ): ViewportBounds | null {
+    const rCeil = Math.ceil(spec.radius);
+    const lx = Math.round(spec.x);
+    const ly = Math.round(spec.y);
 
-    if (lx + rCeil < minX || lx - rCeil > maxX || ly + rCeil < minY || ly - rCeil > maxY) {
-      return;
+    if (lx + rCeil < clip.minX || lx - rCeil > clip.maxX || ly + rCeil < clip.minY || ly - rCeil > clip.maxY) {
+      return null;
     }
 
-    const yStart = Math.max(minY, ly - rCeil);
-    const yEnd = Math.min(maxY, ly + rCeil);
-    const xStart = Math.max(minX, lx - rCeil);
-    const xEnd = Math.min(maxX, lx + rCeil);
+    const yStart = Math.max(clip.minY, ly - rCeil);
+    const yEnd = Math.min(clip.maxY, ly + rCeil);
+    const xStart = Math.max(clip.minX, lx - rCeil);
+    const xEnd = Math.min(clip.maxX, lx + rCeil);
 
-    const colorR = (cr / 255) * 1.15;
-    const colorG = (cg / 255) * 1.15;
-    const colorB = (cb / 255) * 1.15;
-    const planeOff = z * this.planeStride;
-    const buf = this.data;
+    const colorR = (spec.cr / 255) * 1.15;
+    const colorG = (spec.cg / 255) * 1.15;
+    const colorB = (spec.cb / 255) * 1.15;
+    const planeOff = spec.z * this.planeStride;
+    const dirX = spec.dirX ?? 0;
+    const dirY = spec.dirY ?? 0;
+    const coneCos = spec.coneCos;
 
     for (let ty = yStart; ty <= yEnd; ty++) {
       const dy = ty - ly;
@@ -237,7 +209,7 @@ export class LightingSystem {
       for (let tx = xStart; tx <= xEnd; tx++) {
         const dx = tx - lx;
         const dist = Math.hypot(dx, dy);
-        if (dist > radius) continue;
+        if (dist > spec.radius) continue;
 
         let coneWeight = 1.0;
         if (coneCos !== undefined && (dirX || dirY) && dist > 0.6) {
@@ -246,20 +218,32 @@ export class LightingSystem {
           coneWeight = Math.min(1.0, ((dot - coneCos) / (1 - coneCos)) * 1.35 + 0.15);
         }
 
-        if (dist > 1.2 && !hasLineOfSight(world, z, lx, ly, tx, ty)) {
+        if (dist > 1.2 && !hasLineOfSight(world, spec.z, lx, ly, tx, ty)) {
           continue;
         }
 
-        const norm = 1 - dist / radius;
-        const falloff = norm * norm * intensity * coneWeight;
+        const norm = 1 - dist / spec.radius;
+        const falloff = norm * norm * spec.intensity * coneWeight;
         const off = rowOff + tx * 4;
 
-        buf[off] = Math.min(1.45, buf[off] + colorR * falloff);
-        buf[off + 1] = Math.min(1.45, buf[off + 1] + colorG * falloff);
-        buf[off + 2] = Math.min(1.45, buf[off + 2] + colorB * falloff);
-        buf[off + 3] = Math.min(1.45, buf[off + 3] + falloff);
+        if (flickerCells) {
+          flickerCells.push({
+            offset: off,
+            falloff,
+            addR: colorR * falloff,
+            addG: colorG * falloff,
+            addB: colorB * falloff,
+          });
+        } else {
+          targetBuf[off] = Math.min(1.45, targetBuf[off] + colorR * falloff);
+          targetBuf[off + 1] = Math.min(1.45, targetBuf[off + 1] + colorG * falloff);
+          targetBuf[off + 2] = Math.min(1.45, targetBuf[off + 2] + colorB * falloff);
+          targetBuf[off + 3] = Math.min(1.45, targetBuf[off + 3] + falloff);
+        }
       }
     }
+
+    return { minX: xStart, maxX: xEnd, minY: yStart, maxY: yEnd };
   }
 
   /**
@@ -314,6 +298,7 @@ export class LightingSystem {
     }
 
     // 3. Apply dynamic vehicle lights (headlight cones, taillights, cruiser sirens, metro cabin)
+    const clip: ViewportBounds = { minX, minY, maxX, maxY };
     const sirenRed = Math.floor(timeSec * 4) % 2 === 0;
     for (let i = 0; i < world.vehicles.length; i++) {
       const car = world.vehicles[i];
@@ -345,63 +330,68 @@ export class LightingSystem {
 
       // Headlight cone
       const isCyanBeam = car.kind === 'train' || car.kind === 'bike';
-      this.applyDynamicLight(
+      this.rasterizeLight(
         world,
-        car.z,
-        fx,
-        fy,
-        car.kind === 'train' ? 12.0 : car.kind === 'bike' ? 6.5 : 8.5,
-        car.kind === 'train' ? 1.3 : car.kind === 'bike' ? 1.05 : 1.15,
-        isCyanBeam ? 175 : 255,
-        isCyanBeam ? 245 : 248,
-        isCyanBeam ? 255 : 215,
-        minX,
-        minY,
-        maxX,
-        maxY,
-        car.dx,
-        car.dy,
-        car.kind === 'bike' ? 0.82 : 0.72
+        {
+          z: car.z,
+          x: fx,
+          y: fy,
+          radius: car.kind === 'train' ? 12.0 : car.kind === 'bike' ? 6.5 : 8.5,
+          intensity: car.kind === 'train' ? 1.3 : car.kind === 'bike' ? 1.05 : 1.15,
+          cr: isCyanBeam ? 175 : 255,
+          cg: isCyanBeam ? 245 : 248,
+          cb: isCyanBeam ? 255 : 215,
+          dirX: car.dx,
+          dirY: car.dy,
+          coneCos: car.kind === 'bike' ? 0.82 : 0.72,
+        },
+        clip,
+        dst
       );
 
       // Train cabin glow
       if (car.kind === 'train') {
-        this.applyDynamicLight(world, car.z, cx, cy, 6.5, 0.85, 120, 225, 255, minX, minY, maxX, maxY);
+        this.rasterizeLight(
+          world,
+          { z: car.z, x: cx, y: cy, radius: 6.5, intensity: 0.85, cr: 120, cg: 225, cb: 255 },
+          clip,
+          dst
+        );
       }
 
       // Red taillight shimmer
-      this.applyDynamicLight(
+      this.rasterizeLight(
         world,
-        car.z,
-        rx - car.dx * 0.8,
-        ry - car.dy * 0.8,
-        3.4,
-        0.75,
-        255,
-        45,
-        55,
-        minX,
-        minY,
-        maxX,
-        maxY
+        {
+          z: car.z,
+          x: rx - car.dx * 0.8,
+          y: ry - car.dy * 0.8,
+          radius: 3.4,
+          intensity: 0.75,
+          cr: 255,
+          cg: 45,
+          cb: 55,
+        },
+        clip,
+        dst
       );
 
       // Flashing police siren
       if (car.kind === 'cruiser') {
-        this.applyDynamicLight(
+        this.rasterizeLight(
           world,
-          car.z,
-          cx,
-          cy,
-          6.2,
-          0.92,
-          sirenRed ? 255 : 58,
-          sirenRed ? 48 : 148,
-          sirenRed ? 68 : 255,
-          minX,
-          minY,
-          maxX,
-          maxY
+          {
+            z: car.z,
+            x: cx,
+            y: cy,
+            radius: 6.2,
+            intensity: 0.92,
+            cr: sirenRed ? 255 : 58,
+            cg: sirenRed ? 48 : 148,
+            cb: sirenRed ? 68 : 255,
+          },
+          clip,
+          dst
         );
       }
     }
