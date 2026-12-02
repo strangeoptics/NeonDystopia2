@@ -178,6 +178,38 @@ export interface RestaurantSpec {
   greeting: string;
 }
 
+export type PlayerArchetypeId = 'gutter_runner' | 'chrome_butcher' | 'cryo_courier' | 'street_tank';
+
+export interface PlayerArchetype {
+  id: PlayerArchetypeId;
+  name: string;
+  description: string;
+  hp: number;
+  baseAttack: number;
+  baseDefense: number;
+  cryptos: number;
+  startingItems: string[];
+}
+
+export interface SaveSlotData {
+  id: string;
+  playerName: string;
+  archetypeId: PlayerArchetypeId;
+  savedAt: number;
+  playerPos: { x: number; y: number; z: number };
+  stats: PlayerStats;
+  inventory: Item[];
+  activeContract: ContractSpec;
+  fovEnabled: boolean;
+  rainEnabled: boolean;
+  /** Opened doors/hatches as "z,x,y" keys */
+  openedTiles: string[];
+  /** Defeated enemy IDs so dead enemies stay dead on reload */
+  defeatedEnemyIds: string[];
+  /** Ground items snapshot */
+  worldItems: WorldItem[];
+}
+
 export interface PlayerStats {
   hp: number;
   maxHp: number;

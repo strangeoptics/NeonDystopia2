@@ -49,6 +49,7 @@ Always run `npm run build` after code changes to verify strict TypeScript compil
   - `src/systems/restaurantSystem.ts` — 4-tier restaurant delivery appraisal, reputation gates, Crypto payouts, and hunter rank titles.
   - `src/systems/contractSystem.ts` — Reputation-scaled special restaurant delivery contracts with bonus Crypto & Rep payouts.
   - `src/systems/shopSystem.ts` — Ripperdoc Vance's gear & cooling upgrade shop (`#shop-modal`, keys `1–5` / click, `Esc` to close).
+  - `src/systems/saveSystem.ts` — `SaveSystem` (`localStorage` multi-profile save slots, 4 playable archetypes: `Gutter Runner`, `Chrome Butcher`, `Cryo Courier`, `Street Tank`, auto-save, `#saves-modal` via `P` / `SAVES` button), `TELEPORT_PRESETS`, and `parseUrlSpawn()` (`?x=..&y=..&z=..` / `?z=B4` / `?spot=gutter_cart`).
   - `src/systems/trafficSystem.ts` — `TrafficSystem`: real-time vehicle & metro train movement, player yielding, crossroads yielding, and occupancy queries.
 - **World Builders (`src/world/` + `src/world.ts`)**:
   - `src/world/tiles.ts` — World constants (`WORLD_WIDTH = 108`, `WORLD_HEIGHT = 64`, `WORLD_LEVELS = 7`, `GROUND_Z = 3`, `PLAYER_START_Z = 4`), color palette, tile factories (`roadTileAt`, `manholeTile`, etc.), and drawing helpers (`drawBoxWalls`, `buildSkybridgeHorizontal`, etc.).

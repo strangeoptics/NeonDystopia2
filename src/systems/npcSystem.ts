@@ -36,7 +36,7 @@ export class NpcSystem {
     stats: PlayerStats,
     log: LogFn,
     equippedWeapon?: Item
-  ): void {
+  ): string | null {
     const enemyDef = enemy.defense ?? 0;
     const variance = Math.floor(Math.random() * 4) - 1; // -1..+2
     const isCrit = Math.random() < 0.15;
@@ -61,7 +61,7 @@ export class NpcSystem {
             `${isCrit ? 'CRITICAL! ' : ''}Harvested ${meatItem.name} [${cutLabel}, 100% Fresh, ~${estVal}₵]!`,
             'highlight'
           );
-          return;
+          return enemy.id;
         }
       }
 
@@ -80,11 +80,13 @@ export class NpcSystem {
         `${isCrit ? 'CRITICAL! ' : ''}You flatline ${enemy.name} (${dmg} dmg)! Dropped ${bounty} Cryptos.`,
         'highlight'
       );
+      return enemy.id;
     } else {
       log(
         `${isCrit ? 'CRITICAL! ' : ''}You hit ${enemy.name} for ${dmg} dmg. (${enemy.hp}/${enemy.maxHp} HP)`,
         isCrit ? 'highlight' : 'normal'
       );
+      return null;
     }
   }
 

@@ -13,9 +13,16 @@ import {
   getBestCoolerInfo,
   getFreshnessGrade,
 } from './systems/sashimiSystem';
+import {
+  createStartingLoadout,
+  parseUrlSpawn,
+  PLAYER_ARCHETYPES,
+  SaveSystem,
+  TELEPORT_PRESETS,
+} from './systems/saveSystem';
 import { buyShopOffer, getOfferDisplayName, RIPPERDOC_OFFERS } from './systems/shopSystem';
 import { TrafficSystem } from './systems/trafficSystem';
-import { Entity, Item, LogMessage, PlayerStats, WorldData } from './types';
+import { Entity, Item, LogMessage, PlayerArchetypeId, PlayerStats, SaveSlotData, WorldData } from './types';
 import { B1_Z, B2_Z, B3_Z, B4_Z, createWorld, PLAYER_START_Z } from './world';
 
 export class NeonDystopiaGame {
@@ -26,6 +33,7 @@ export class NeonDystopiaGame {
   private npcs: NpcSystem;
   private traffic: TrafficSystem;
   private contracts: ContractSystem;
+  private saves: SaveSystem;
   private lightMap: TileLight[][][];
   private stats: PlayerStats;
   private inventory: Item[] = [];
@@ -36,6 +44,16 @@ export class NeonDystopiaGame {
   private currentDistrict = 'Capsule Hotel';
   private isDead = false;
   private shopOpen = false;
+  private savesOpen = false;
+  private devOpen = false;
+  private godMode = false;
+
+  // Profile & Save metadata
+  private activeSaveId = 'runner-default';
+  private playerName = 'Vex';
+  private archetypeId: PlayerArchetypeId = 'gutter_runner';
+  private defeatedEnemyIds: string[] = [];
+  private turnsSinceSave = 0;
 
   // DOM Elements
   private container: HTMLElement;
@@ -46,6 +64,12 @@ export class NeonDystopiaGame {
   private mouseviewEl: HTMLElement;
   private shopModal: HTMLElement;
   private shopList: HTMLElement;
+  private savesModal: HTMLElement;
+  private savesList: HTMLElement;
+  private devModal: HTMLElement;
+  private devXInput: HTMLInputElement;
+  private devYInput: HTMLInputElement;
+  private devZInput: HTMLInputElement;
 
   constructor() {
     this.world = createWorld();
@@ -58,8 +82,18 @@ export class NeonDystopiaGame {
     this.mouseviewEl = document.getElementById('mouseview-content') as HTMLElement;
     this.shopModal = document.getElementById('shop-modal') as HTMLElement;
     this.shopList = document.getElementById('shop-list') as HTMLElement;
-    const shopCloseBtn = document.getElementById('shop-close-btn');
-    shopCloseBtn?.addEventListener('click', () => this.closeShop());
+    this.savesModal = document.getElementById('saves-modal') as HTMLElement;
+    this.savesList = document.getElementById('saves-list') as HTMLElement;
+    this.devModal = document.getElementById('dev-modal') as HTMLElement;
+    this.devXInput = document.getElementById('dev-x') as HTMLInputElement;
+    this.devYInput = document.getElementById('dev-y') as HTMLInputElement;
+    this.devZInput = document.getElementById('dev-z') as HTMLInputElement;
+
+    document.getElementById('shop-close-btn')?.addEventListener('click', () => this.closeShop());
+    document.getElementById('open-saves-btn')?.addEventListener('click', () => this.openSavesModal());
+    document.getElementById('saves-close-btn')?.addEventListener('click', () => this.closeSavesModal());
+    document.getElementById('save-now-btn')?.addEventListener('click', () => this.persistCurrentSave(true));
+    document.getElementById('dev-close-btn')?.addEventListener('click', () => this.closeDevPanel());
 
     this.renderer = new AsciiRenderer(canvas);
     this.fov = new FovSystem(this.world);
@@ -67,29 +101,44 @@ export class NeonDystopiaGame {
     this.npcs = new NpcSystem();
     this.traffic = new TrafficSystem();
     this.contracts = new ContractSystem(0);
+    this.saves = new SaveSystem();
 
-    this.stats = {
-      hp: 100,
-      maxHp: 100,
-      baseAttack: 10,
-      baseDefense: 5,
-      attack: 10,
-      defense: 5,
-      cryptos: 5,
-      reputation: 0,
-      deliveries: 0,
-    };
+    const initial = createStartingLoadout('gutter_runner');
+    this.stats = initial.stats;
+    this.inventory = initial.inventory;
 
-    this.inventory = [createItem('hotel_keycard')];
+    this.setupSavesForm();
+    this.setupDevPanel();
+
+    // Load last active save if present, otherwise initialize default profile
+    const activeId = this.saves.getActiveSaveId();
+    const existingSave = activeId ? this.saves.getSave(activeId) : this.saves.listSaves()[0];
+    if (existingSave) {
+      this.applySaveSlot(existingSave, true);
+    } else {
+      this.addLog('You wake up. The room is depressing, tiny and sterile. You remember ... a capsule hotel.');
+      this.addLog('Press G to pick up, 1-9 to use/equip, P for Saves/Profiles, F9/Ctrl+Shift+D for Dev Panel.', 'info');
+      this.persistCurrentSave(false);
+    }
+
+    // Apply optional URL spawn parameters (?x=..&y=..&z=.. or ?spot=gutter_cart / ?z=B4)
+    const urlSpawn = parseUrlSpawn(window.location.search, this.world.width, this.world.height, this.world.levels);
+    if (urlSpawn) {
+      const p = this.player;
+      if (urlSpawn.x !== undefined) p.x = urlSpawn.x;
+      if (urlSpawn.y !== undefined) p.y = urlSpawn.y;
+      if (urlSpawn.z !== undefined) p.z = urlSpawn.z;
+      this.addLog(
+        `URL Spawn override: ${urlSpawn.label ? `${urlSpawn.label} ` : ''}(${p.x}, ${p.y}, Z=${p.z}).`,
+        'highlight'
+      );
+    }
 
     this.handleResize();
     this.fov.compute(this.world, this.player.x, this.player.y, this.player.z);
     const bounds = this.renderer.updateCamera(this.player.x, this.player.y, this.world);
     this.lightMap = computeLighting(this.world, 0, bounds);
     this.currentDistrict = this.getDistrictAt(this.player.x, this.player.y);
-
-    this.addLog('You wake up. The room is depressing, tiny and sterile. You remember ... a capsule hotel.');
-    this.addLog('Press G to pick up items, 1-9 (or click) to use/equip, F to toggle FOV, T for Rain.', 'info');
 
     this.bindEvents(canvas);
     this.renderStats();
@@ -170,6 +219,40 @@ export class NeonDystopiaGame {
     const key = e.key;
     const code = e.code;
 
+    // Dev Panel toggle: Ctrl+Shift+D or F9
+    if ((e.ctrlKey && e.shiftKey && (key === 'D' || key === 'd')) || key === 'F9') {
+      if (this.devOpen) this.closeDevPanel();
+      else this.openDevPanel();
+      return true;
+    }
+
+    // Allow normal typing when focused in an input/select inside a modal
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') {
+      if (key === 'Escape') {
+        this.closeSavesModal();
+        this.closeDevPanel();
+        return true;
+      }
+      return false;
+    }
+
+    if (this.devOpen) {
+      if (key === 'Escape') {
+        this.closeDevPanel();
+        return true;
+      }
+      return false;
+    }
+
+    if (this.savesOpen) {
+      if (key === 'Escape' || key === 'p' || key === 'P') {
+        this.closeSavesModal();
+        return true;
+      }
+      return false;
+    }
+
     if (this.shopOpen) {
       if (key === 'Escape') {
         this.closeShop();
@@ -180,6 +263,11 @@ export class NeonDystopiaGame {
         this.purchaseOffer(idx);
         return true;
       }
+      return true;
+    }
+
+    if (key === 'p' || key === 'P') {
+      this.openSavesModal();
       return true;
     }
 
@@ -326,13 +414,17 @@ export class NeonDystopiaGame {
     const blocker = this.world.entities.find((ent) => ent !== p && ent.z === p.z && ent.x === nx && ent.y === ny);
     if (blocker) {
       if (blocker.hostile) {
-        this.npcs.attackEnemy(
+        const killedId = this.npcs.attackEnemy(
           this.world,
           blocker,
           this.stats,
           (t, tone) => this.addLog(t, tone),
           this.getEquippedWeapon()
         );
+        if (killedId) {
+          this.defeatedEnemyIds.push(killedId);
+          this.persistCurrentSave(false);
+        }
         this.runEnemyTurn();
         return;
       }
@@ -413,8 +505,17 @@ export class NeonDystopiaGame {
       (t, tone) => this.addLog(t, tone),
       () => this.renderStats()
     );
-    if (flatlined) {
+    if (this.godMode && this.stats.hp < this.stats.maxHp) {
+      this.stats.hp = this.stats.maxHp;
+      this.renderStats();
+    } else if (flatlined) {
       this.isDead = true;
+    }
+
+    this.turnsSinceSave++;
+    if (this.turnsSinceSave >= 10) {
+      this.turnsSinceSave = 0;
+      this.persistCurrentSave(false);
     }
   }
 
@@ -484,6 +585,7 @@ export class NeonDystopiaGame {
 
     this.addLog(`You move to ${this.world.levelNames[targetZ]}.`, 'highlight');
     this.renderLevelPanel();
+    this.persistCurrentSave(false);
     this.runEnemyTurn();
   }
 
@@ -635,6 +737,359 @@ export class NeonDystopiaGame {
     });
   }
 
+  // --- Profiles & Save Slots ---
+
+  private persistCurrentSave(announce: boolean): void {
+    const p = this.player;
+    const snap = this.saves.createNewSlotSnapshot(
+      this.activeSaveId,
+      this.playerName,
+      this.archetypeId,
+      { x: p.x, y: p.y, z: p.z },
+      this.stats,
+      this.inventory,
+      this.contracts.active,
+      this.fov.enabled,
+      this.rain.enabled,
+      this.world,
+      this.defeatedEnemyIds
+    );
+    this.saves.saveGame(snap);
+    if (announce) {
+      this.addLog(`Saved profile "${this.playerName}" (${this.world.levelNames[p.z]}).`, 'highlight');
+      this.renderSavesList();
+    }
+  }
+
+  private applySaveSlot(slot: SaveSlotData, silent = false): void {
+    this.world = createWorld();
+    this.fov = new FovSystem(this.world);
+    this.saves.applyOpenedTiles(this.world, slot.openedTiles ?? []);
+
+    // Remove defeated enemies from fresh world
+    const deadSet = new Set(slot.defeatedEnemyIds ?? []);
+    this.world.entities = this.world.entities.filter((e) => !deadSet.has(e.id));
+
+    if (slot.worldItems) {
+      this.world.items = slot.worldItems.map((wi) => ({
+        x: wi.x,
+        y: wi.y,
+        z: wi.z,
+        item: { ...wi.item, fg: { ...wi.item.fg } },
+      }));
+    }
+
+    this.activeSaveId = slot.id;
+    this.playerName = slot.playerName;
+    this.archetypeId = slot.archetypeId;
+    this.defeatedEnemyIds = [...(slot.defeatedEnemyIds ?? [])];
+    this.stats = { ...slot.stats };
+    this.inventory = slot.inventory.map((it) => ({ ...it, fg: { ...it.fg } }));
+    this.contracts.active = { ...slot.activeContract };
+    this.fov.enabled = slot.fovEnabled ?? true;
+    this.rain.enabled = slot.rainEnabled ?? true;
+    this.isDead = this.stats.hp <= 0;
+
+    const p = this.player;
+    p.x = Math.max(0, Math.min(this.world.width - 1, slot.playerPos.x));
+    p.y = Math.max(0, Math.min(this.world.height - 1, slot.playerPos.y));
+    p.z = Math.max(0, Math.min(this.world.levels - 1, slot.playerPos.z));
+
+    this.saves.setActiveSaveId(slot.id);
+    this.currentDistrict = this.getDistrictAt(p.x, p.y);
+    this.fov.compute(this.world, p.x, p.y, p.z);
+    this.renderStats();
+    this.renderLevelPanel();
+    this.renderInventory();
+
+    if (!silent) {
+      this.addLog(`Loaded runner "${slot.playerName}" (${PLAYER_ARCHETYPES[slot.archetypeId]?.name ?? slot.archetypeId}).`, 'highlight');
+    } else {
+      this.addLog(`Resumed runner "${slot.playerName}" at ${this.world.levelNames[p.z]}.`, 'info');
+    }
+  }
+
+  private startNewRunner(name: string, archetypeId: PlayerArchetypeId): void {
+    const cleanName = name.trim() || 'Runner';
+    this.world = createWorld();
+    this.fov = new FovSystem(this.world);
+    const loadout = createStartingLoadout(archetypeId);
+
+    this.activeSaveId = `runner-${Date.now()}`;
+    this.playerName = cleanName;
+    this.archetypeId = archetypeId;
+    this.defeatedEnemyIds = [];
+    this.stats = loadout.stats;
+    this.inventory = loadout.inventory;
+    this.contracts = new ContractSystem(0);
+    this.isDead = false;
+
+    const p = this.player;
+    this.currentDistrict = this.getDistrictAt(p.x, p.y);
+    this.fov.compute(this.world, p.x, p.y, p.z);
+    this.persistCurrentSave(false);
+    this.renderStats();
+    this.renderLevelPanel();
+    this.renderInventory();
+    this.closeSavesModal();
+    this.addLog(`Started new runner "${cleanName}" (${PLAYER_ARCHETYPES[archetypeId].name}).`, 'highlight');
+  }
+
+  private setupSavesForm(): void {
+    const classSelect = document.getElementById('new-runner-class') as HTMLSelectElement | null;
+    const descEl = document.getElementById('new-runner-desc');
+    const nameInput = document.getElementById('new-runner-name') as HTMLInputElement | null;
+    const createBtn = document.getElementById('create-runner-btn');
+
+    if (classSelect) {
+      classSelect.innerHTML = '';
+      for (const arch of Object.values(PLAYER_ARCHETYPES)) {
+        const opt = document.createElement('option');
+        opt.value = arch.id;
+        opt.textContent = arch.name;
+        classSelect.appendChild(opt);
+      }
+      const updateDesc = () => {
+        const arch = PLAYER_ARCHETYPES[classSelect.value as PlayerArchetypeId];
+        if (descEl && arch) descEl.textContent = arch.description;
+      };
+      classSelect.addEventListener('change', updateDesc);
+      updateDesc();
+    }
+
+    createBtn?.addEventListener('click', () => {
+      const chosenName = nameInput?.value || 'Vex';
+      const chosenClass = (classSelect?.value as PlayerArchetypeId) || 'gutter_runner';
+      this.startNewRunner(chosenName, chosenClass);
+      if (nameInput) nameInput.value = '';
+    });
+  }
+
+  private openSavesModal(): void {
+    this.closeShop();
+    this.closeDevPanel();
+    this.savesOpen = true;
+    this.renderSavesList();
+    this.savesModal.classList.remove('hidden');
+  }
+
+  private closeSavesModal(): void {
+    this.savesOpen = false;
+    this.savesModal.classList.add('hidden');
+  }
+
+  private renderSavesList(): void {
+    this.savesList.innerHTML = '';
+    const list = this.saves.listSaves();
+    if (list.length === 0) {
+      this.savesList.innerHTML = `<div class="inv-empty">No saved runners yet.</div>`;
+      return;
+    }
+
+    for (const slot of list) {
+      const row = document.createElement('div');
+      row.className = `save-row${slot.id === this.activeSaveId ? ' active' : ''}`;
+      const archName = PLAYER_ARCHETYPES[slot.archetypeId]?.name ?? slot.archetypeId;
+      const floorName = this.world.levelNames[slot.playerPos.z] ?? `Z=${slot.playerPos.z}`;
+
+      const meta = document.createElement('div');
+      meta.className = 'save-meta';
+      meta.innerHTML = `
+        <span class="save-name">${slot.playerName} · ${archName}${slot.id === this.activeSaveId ? ' [ACTIVE]' : ''}</span>
+        <span class="save-sub">${floorName} · ${slot.stats.cryptos}₵ · Rep ${slot.stats.reputation}</span>
+      `;
+
+      const btns = document.createElement('div');
+      btns.className = 'save-btns';
+
+      const loadBtn = document.createElement('button');
+      loadBtn.className = 'dev-btn dev-btn-accent';
+      loadBtn.textContent = 'Load';
+      loadBtn.addEventListener('click', () => {
+        this.applySaveSlot(slot, false);
+        this.closeSavesModal();
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.className = 'inv-drop';
+      delBtn.textContent = 'Del';
+      delBtn.addEventListener('click', () => {
+        this.saves.deleteSave(slot.id);
+        this.renderSavesList();
+      });
+
+      btns.appendChild(loadBtn);
+      btns.appendChild(delBtn);
+      row.appendChild(meta);
+      row.appendChild(btns);
+      this.savesList.appendChild(row);
+    }
+  }
+
+  // --- Dev Panel (Ctrl+Shift+D / F9) ---
+
+  private teleportTo(x: number, y: number, z: number, label?: string): void {
+    const p = this.player;
+    p.x = Math.max(0, Math.min(this.world.width - 1, Math.floor(x)));
+    p.y = Math.max(0, Math.min(this.world.height - 1, Math.floor(y)));
+    p.z = Math.max(0, Math.min(this.world.levels - 1, Math.floor(z)));
+    this.currentDistrict = this.getDistrictAt(p.x, p.y);
+    this.fov.compute(this.world, p.x, p.y, p.z);
+    this.renderLevelPanel();
+    this.syncDevCoords();
+    this.addLog(`DEV Teleport → ${label ?? `(${p.x}, ${p.y}, Z=${p.z})`}`, 'highlight');
+  }
+
+  private syncDevCoords(): void {
+    const p = this.player;
+    this.devXInput.value = String(p.x);
+    this.devYInput.value = String(p.y);
+    this.devZInput.value = String(p.z);
+  }
+
+  private setupDevPanel(): void {
+    const tpContainer = document.getElementById('dev-teleports');
+    if (tpContainer) {
+      tpContainer.innerHTML = '';
+      for (const preset of Object.values(TELEPORT_PRESETS)) {
+        const btn = document.createElement('button');
+        btn.className = 'dev-btn';
+        btn.textContent = preset.label;
+        btn.addEventListener('click', () => this.teleportTo(preset.x, preset.y, preset.z, preset.label));
+        tpContainer.appendChild(btn);
+      }
+    }
+
+    document.getElementById('dev-tp-btn')?.addEventListener('click', () => {
+      this.teleportTo(Number(this.devXInput.value), Number(this.devYInput.value), Number(this.devZInput.value));
+    });
+
+    document.getElementById('dev-copy-url-btn')?.addEventListener('click', () => {
+      const p = this.player;
+      const url = `${window.location.origin}${window.location.pathname}?x=${p.x}&y=${p.y}&z=${p.z}`;
+      navigator.clipboard?.writeText(url).catch(() => {});
+      this.addLog(`Copied spawn URL: ${url}`, 'info');
+    });
+
+    const cheatsContainer = document.getElementById('dev-cheats');
+    if (cheatsContainer) {
+      const cheats: Array<{ label: string; run: () => void }> = [
+        {
+          label: '+100 Cryptos',
+          run: () => {
+            this.stats.cryptos += 100;
+            this.renderStats();
+            this.addLog('DEV: +100 Cryptos.', 'highlight');
+          },
+        },
+        {
+          label: '+5 Reputation',
+          run: () => {
+            this.stats.reputation += 5;
+            this.renderStats();
+            this.addLog('DEV: +5 Reputation.', 'highlight');
+          },
+        },
+        {
+          label: 'Full Heal',
+          run: () => {
+            this.isDead = false;
+            this.stats.hp = this.stats.maxHp;
+            this.renderStats();
+            this.addLog('DEV: Restored full HP.', 'highlight');
+          },
+        },
+        {
+          label: 'Toggle God Mode',
+          run: () => {
+            this.godMode = !this.godMode;
+            this.addLog(`DEV: God Mode ${this.godMode ? 'ON' : 'OFF'}.`, 'highlight');
+          },
+        },
+        {
+          label: '+Cryo-Case',
+          run: () => {
+            if (this.inventory.length < 9) {
+              this.inventory.push(createItem('cryo_case'));
+              this.renderStats();
+              this.renderInventory();
+              this.addLog('DEV: Added Cryo-Stasis Case.', 'highlight');
+            }
+          },
+        },
+        {
+          label: '+Scalpel (+13)',
+          run: () => {
+            if (this.inventory.length < 9) {
+              this.inventory.push(createItem('singularity_scalpel'));
+              this.renderInventory();
+              this.addLog('DEV: Added Singularity Scalpel.', 'highlight');
+            }
+          },
+        },
+        {
+          label: '+B4 Prime Roe',
+          run: () => {
+            if (this.inventory.length < 9) {
+              this.inventory.push({
+                id: `dev-roe-${Date.now()}`,
+                name: 'Sovereign Prime Roe',
+                description: 'Priceless golden B4 caviar coveted by megacorp boardroom billionaires.',
+                glyph: '%',
+                fg: { r: 255, g: 220, b: 95 },
+                category: 'meat',
+                freshness: 100,
+                maxFreshness: 100,
+                decayPerTurn: 0.43,
+                cutQuality: 'clean',
+                baseMeatValue: 380,
+                meatTier: 3,
+              });
+              this.renderInventory();
+              this.addLog('DEV: Added 100% Sovereign Prime Roe (Clean Cut).', 'highlight');
+            }
+          },
+        },
+        {
+          label: 'Toggle FOV',
+          run: () => {
+            this.fov.enabled = !this.fov.enabled;
+            this.renderLevelPanel();
+          },
+        },
+        {
+          label: 'Toggle Rain',
+          run: () => {
+            this.rain.enabled = !this.rain.enabled;
+            this.renderLevelPanel();
+          },
+        },
+      ];
+
+      cheatsContainer.innerHTML = '';
+      for (const ch of cheats) {
+        const btn = document.createElement('button');
+        btn.className = 'dev-btn';
+        btn.textContent = ch.label;
+        btn.addEventListener('click', ch.run);
+        cheatsContainer.appendChild(btn);
+      }
+    }
+  }
+
+  private openDevPanel(): void {
+    this.closeShop();
+    this.closeSavesModal();
+    this.devOpen = true;
+    this.syncDevCoords();
+    this.devModal.classList.remove('hidden');
+  }
+
+  private closeDevPanel(): void {
+    this.devOpen = false;
+    this.devModal.classList.add('hidden');
+  }
+
   private loop(timestamp: number): void {
     if (this.lastTime === 0) this.lastTime = timestamp;
     const dt = Math.min(0.1, (timestamp - this.lastTime) / 1000);
@@ -679,7 +1134,9 @@ export class NeonDystopiaGame {
     const rank = getHunterRank(s.reputation);
     const cooler = getBestCoolerInfo(this.inventory);
     const coolerLine = cooler.mult < 1 ? `\nCooler: ${cooler.label}` : '';
+    const archName = PLAYER_ARCHETYPES[this.archetypeId]?.name ?? this.archetypeId;
     this.statsBody.innerHTML =
+      `<span style="color:#f0d848;font-weight:bold">${this.playerName}</span> <span style="color:#9aa5a2;font-size:11px">(${archName})</span>\n` +
       `<span style="${hpColor}">HP: ${s.hp}/${s.maxHp}</span>\n` +
       `Attack: ${s.attack}\n` +
       `Defense: ${s.defense}\n` +

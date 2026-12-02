@@ -9,7 +9,10 @@
     <div id="app">
       <aside id="sidebar">
         <section class="panel" id="stats-panel">
-          <div class="panel-header">Player Stats</div>
+          <div class="panel-header panel-header-row">
+            <span>Player Stats</span>
+            <button id="open-saves-btn" class="mini-btn" title="Profiles &amp; Saves (P)">SAVES</button>
+          </div>
           <div class="stats-body" id="stats-body"></div>
         </section>
 
@@ -33,6 +36,45 @@
           </div>
           <div id="shop-list"></div>
           <div class="shop-footer">Press 1-5 or click to buy · ESC to close</div>
+        </div>
+
+        <div id="saves-modal" class="panel hidden">
+          <div class="shop-header">
+            <span>PROFILES &amp; SAVE SLOTS</span>
+            <button id="saves-close-btn" class="inv-drop">ESC</button>
+          </div>
+          <div class="saves-actions">
+            <button id="save-now-btn" class="dev-btn dev-btn-accent">Save Current Runner</button>
+          </div>
+          <div id="saves-list"></div>
+          <div class="saves-new-box">
+            <div class="saves-subhead">New Runner</div>
+            <div class="saves-form-row">
+              <input id="new-runner-name" class="retro-input" type="text" maxlength="18" placeholder="Runner name (e.g. Vex)" />
+              <select id="new-runner-class" class="retro-input"></select>
+              <button id="create-runner-btn" class="dev-btn">Start</button>
+            </div>
+            <div id="new-runner-desc" class="shop-footer" style="text-align:left;margin-top:4px;"></div>
+          </div>
+        </div>
+
+        <div id="dev-modal" class="panel hidden">
+          <div class="shop-header" style="color:var(--accent-yellow);">
+            <span>DEV PANEL (Ctrl+Shift+D / F9)</span>
+            <button id="dev-close-btn" class="inv-drop">ESC</button>
+          </div>
+          <div class="saves-subhead">Quick Teleport</div>
+          <div id="dev-teleports" class="dev-grid"></div>
+          <div class="saves-subhead" style="margin-top:8px;">Custom Coordinates &amp; URL</div>
+          <div class="saves-form-row">
+            <input id="dev-x" class="retro-input retro-num" type="number" min="0" max="107" placeholder="X" />
+            <input id="dev-y" class="retro-input retro-num" type="number" min="0" max="63" placeholder="Y" />
+            <input id="dev-z" class="retro-input retro-num" type="number" min="0" max="7" placeholder="Z" />
+            <button id="dev-tp-btn" class="dev-btn">Go</button>
+            <button id="dev-copy-url-btn" class="dev-btn dev-btn-accent">Copy URL</button>
+          </div>
+          <div class="saves-subhead" style="margin-top:8px;">Cheats &amp; Test Spawns</div>
+          <div id="dev-cheats" class="dev-grid"></div>
         </div>
       </main>
 
