@@ -103,6 +103,7 @@ export interface SaveSnapshotInput {
   worldSeed?: number;
   podStash?: Item[];
   cyberware?: InstalledCyberware;
+  neuroBlockerTurns?: number;
 }
 
 export class SaveSystem {
@@ -215,6 +216,7 @@ export class SaveSystem {
       worldSeed: input.worldSeed ?? input.world.seed,
       podStash: (input.podStash ?? []).map(cloneItem),
       cyberware: input.cyberware ? { ...input.cyberware } : {},
+      neuroBlockerTurns: input.neuroBlockerTurns ?? 0,
     };
   }
 }

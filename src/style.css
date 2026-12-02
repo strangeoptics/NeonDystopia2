@@ -848,6 +848,64 @@ body {
   margin: 8px 0 4px 0;
 }
 
+/* ─── Edgerunner & Cyberpsycho Subtle HUD Glitch Flair ──────────────────── */
+
+@keyframes hud-edge-flicker {
+  0%, 94%, 100% {
+    text-shadow: none;
+    transform: translateX(0);
+  }
+  95% {
+    text-shadow: -1px 0 rgba(92, 225, 230, 0.55), 1px 0 rgba(240, 216, 72, 0.45);
+  }
+  96.5% {
+    text-shadow: none;
+  }
+  98% {
+    text-shadow: 1px 0 rgba(92, 225, 230, 0.4);
+  }
+}
+
+@keyframes hud-psycho-flicker {
+  0%, 88%, 100% {
+    text-shadow: none;
+    transform: translateX(0);
+  }
+  89% {
+    text-shadow: -1.5px 0 rgba(255, 94, 94, 0.75), 1.5px 0 rgba(92, 225, 230, 0.65);
+    transform: translateX(-0.5px);
+  }
+  90.5% {
+    text-shadow: 1.5px 0 rgba(255, 94, 94, 0.65), -1px 0 rgba(92, 225, 230, 0.5);
+    transform: translateX(0.5px);
+  }
+  92% {
+    text-shadow: none;
+    transform: translateX(0);
+  }
+  95% {
+    text-shadow: -1px 0 rgba(255, 94, 94, 0.55), 1px 0 rgba(92, 225, 230, 0.45);
+  }
+}
+
+.hud-edgerunner .panel-title-inline,
+.hud-edgerunner .hum-tag {
+  animation: hud-edge-flicker 7.5s infinite;
+}
+
+.hud-cyberpsycho {
+  border-color: rgba(255, 94, 94, 0.55);
+}
+
+.hud-cyberpsycho .panel-title-inline,
+.hud-cyberpsycho .hum-tag {
+  animation: hud-psycho-flicker 4.5s infinite;
+}
+
+.hud-cyberpsycho .log-entry.latest {
+  animation: hud-psycho-flicker 6s infinite;
+}
+
 /* ─── Terminal Scrollbars ────────────────────────────────────────────────── */
 
 ::-webkit-scrollbar {

@@ -42,9 +42,12 @@ Sammlung aller bisher ausgearbeiteten, noch nicht umgesetzten Ideen für zukünf
 ## 4. Cyberware-Erweiterungen (Phase 4b)
 - **Prototype-Blueprints (Loot in `B3`/`B4`)**:
   - Ultra-seltene *Chrome-Schematics* (z. B. *Sovereign Bio-Core* oder *Hydraulic Grip* mit Knockback), die nur in den tiefen Ebenen droppen und bei Ripperdoc Vance eingebaut werden können.
-- **Neuro-Blocker & Glitch-Flair**:
-  - Kaufbarer *Neuro-Blocker* (`20₵` bei Vance), um den `-20 %` Cyberpsycho-Malus bei *Kuro-Neko* und *Apex Omakase* temporär zu unterdrücken.
-  - Subtile kosmetische Log-/HUD-Glitches im *Edgerunner*- und *Cyberpsycho*-Bereich.
+- **Erweiterte Humanity-Erholung (`HUM`-Management)**:
+  - *Braindance-Therapie* bei Ripperdoc Vance (kostenpflichtige Sitzung, die einen temporären oder permanenten `HUM`-Puffer gewährt).
+  - *Mentale Erholung im Pod `1F-05`*: Schlafen im eigenen Capsule-Pod beruhigt Cyberpsychose-Symptome bzw. gewährt am nächsten Morgen einen kurzen Stabilitäts-Bonus.
+  - *(Bereits im Spiel als Gegenmaßnahmen bei niedriger `HUM`: **Neuro-Blocker** für `20₵` bei Vance für 60 Züge ohne Luxus-Malus/Glitches, Ausbau von Implantaten über `[REMOVE]` mit 100 % `HUM`-Rückgabe + 50 % Salvage, oder Swap auf leichtere Tier-1/Tier-2-Implantate.)*
+- ~~**Neuro-Blocker & Glitch-Flair**~~ *(✅ umgesetzt)*:
+  - Kaufbarer *Neuro-Blocker* (`20₵` bei Vance) unterdrückt `-20 %` Cyberpsycho-Malus bei *Kuro-Neko* und *Apex Omakase* für 60 Züge sowie Log-/HUD-Glitches.
 
 ---
 

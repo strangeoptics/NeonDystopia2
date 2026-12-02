@@ -18,6 +18,7 @@ export interface ShopPurchaseContext {
 
 export const RIPPERDOC_OFFERS: ShopOffer[] = [
   { id: 'buy-stim', templateId: 'synth_stim', price: 15, tag: '+25 HP' },
+  { id: 'buy-neuro', templateId: 'neuro_blocker', price: 20, tag: 'Suppress PSY 60t' },
   {
     id: 'buy-bestiary',
     customName: "Hunter's Bio-Codex",

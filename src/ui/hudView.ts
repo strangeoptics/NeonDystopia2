@@ -28,6 +28,8 @@ function renderAsciiBar(current: number, max: number, width = 10): string {
 }
 
 export class HudView {
+  private statsPanel: HTMLElement | null;
+  private logPanel: HTMLElement | null;
   private statsBody: HTMLElement;
   private levelBody: HTMLElement | null;
   private inventoryTitle: HTMLElement | null;
@@ -38,6 +40,8 @@ export class HudView {
   private lastMouseviewHtml = '';
 
   constructor() {
+    this.statsPanel = document.getElementById('stats-panel');
+    this.logPanel = document.getElementById('log-panel');
     this.statsBody = document.getElementById('stats-body') as HTMLElement;
     this.levelBody = document.getElementById('level-body');
     this.inventoryTitle = document.getElementById('inventory-title');
@@ -53,8 +57,17 @@ export class HudView {
     stats: PlayerStats,
     inventory: Item[],
     cyberFx?: CyberwareEffects,
-    sandevistanState?: { activeTurns: number; cooldown: number }
+    sandevistanState?: { activeTurns: number; cooldown: number },
+    neuroBlockerTurns = 0
   ): void {
+    const glitchActive = Boolean(cyberFx && !cyberFx.neuroBlockerActive);
+    const isEdgeGlitch = glitchActive && cyberFx?.humanityState === 'edgerunner';
+    const isPsychoGlitch = glitchActive && cyberFx?.humanityState === 'cyberpsycho';
+    this.statsPanel?.classList.toggle('hud-edgerunner', isEdgeGlitch);
+    this.statsPanel?.classList.toggle('hud-cyberpsycho', isPsychoGlitch);
+    this.logPanel?.classList.toggle('hud-edgerunner', isEdgeGlitch);
+    this.logPanel?.classList.toggle('hud-cyberpsycho', isPsychoGlitch);
+
     const hpRatio = stats.maxHp > 0 ? stats.hp / stats.maxHp : 0;
     const hpColor = hpRatio <= 0.3 ? '#ff5e5e' : hpRatio <= 0.6 ? '#f0d848' : '#64e84c';
     const hpBar = renderAsciiBar(stats.hp, stats.maxHp, 10);
@@ -66,21 +79,24 @@ export class HudView {
     const archName = PLAYER_ARCHETYPES[archetypeId]?.name ?? archetypeId;
 
     let humanityLine = '';
-    if (cyberFx && cyberFx.humanity < MAX_HUMANITY) {
-      const hColor =
-        cyberFx.humanityState === 'cyberpsycho'
+    if (cyberFx && (cyberFx.humanity < MAX_HUMANITY || neuroBlockerTurns > 0)) {
+      const suppressed = neuroBlockerTurns > 0;
+      const hColor = suppressed
+        ? '#a887ff'
+        : cyberFx.humanityState === 'cyberpsycho'
           ? '#ff5e5e'
           : cyberFx.humanityState === 'edgerunner'
             ? '#f0d848'
             : '#5ce1e6';
-      const hTag =
-        cyberFx.humanityState === 'cyberpsycho'
+      const hTag = suppressed
+        ? `BLK ${neuroBlockerTurns}t`
+        : cyberFx.humanityState === 'cyberpsycho'
           ? 'PSY'
           : cyberFx.humanityState === 'edgerunner'
             ? 'EDG'
             : 'OK ';
       const hBar = renderAsciiBar(cyberFx.humanity, MAX_HUMANITY, 10);
-      humanityLine = `\n<span style="color:#7a8a86">HUM</span> <span style="color:${hColor}">[${hBar}]</span> ${String(cyberFx.humanity).padStart(3)} <span style="color:${hColor}">${hTag}</span>`;
+      humanityLine = `\n<span style="color:#7a8a86">HUM</span> <span style="color:${hColor}">[${hBar}]</span> ${String(cyberFx.humanity).padStart(3)} <span class="hum-tag" style="color:${hColor}">${hTag}</span>`;
     }
 
     let sandyLine = '';

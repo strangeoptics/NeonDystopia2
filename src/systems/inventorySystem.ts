@@ -11,6 +11,7 @@ export function cloneItem(item: Item): Item {
 export interface InventoryChangeResult {
   statsChanged: boolean;
   inventoryChanged: boolean;
+  neuroBlockerGranted?: number;
 }
 
 export function getEquippedWeapon(inventory: Item[]): Item | undefined {
@@ -87,6 +88,16 @@ export function useOrEquipInventorySlot(
 ): InventoryChangeResult {
   const item = inventory[slotIdx];
   if (!item) return { statsChanged: false, inventoryChanged: false };
+
+  if (item.category === 'consumable' && item.neuroBlockerTurns) {
+    const turns = item.neuroBlockerTurns;
+    inventory.splice(slotIdx, 1);
+    log(
+      `Injected ${item.name} — neural tremor suppressed for ${turns} turns (luxury restaurant sales restored).`,
+      'highlight'
+    );
+    return { statsChanged: true, inventoryChanged: true, neuroBlockerGranted: turns };
+  }
 
   if (item.category === 'consumable' && item.healHp) {
     const before = stats.hp;

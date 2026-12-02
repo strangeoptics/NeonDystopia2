@@ -4,13 +4,17 @@ import { createItem } from '../src/data/items';
 import { spawnNpc } from '../src/data/npcs';
 import {
   computeCyberwareEffects,
+  getAmbientGlitchWhisper,
+  glitchLogText,
   installCyberware,
   MAX_HUMANITY,
+  NEURO_BLOCKER_DURATION,
   removeCyberware,
 } from '../src/systems/cyberwareSystem';
 import { recomputePlayerStats, useOrEquipInventorySlot } from '../src/systems/inventorySystem';
 import { interactWithRestaurant } from '../src/systems/restaurantSystem';
 import { createMeatItem, getBestCoolerInfo } from '../src/systems/sashimiSystem';
+import { buyShopOffer, RIPPERDOC_OFFERS } from '../src/systems/shopSystem';
 import { InstalledCyberware, Item, PlayerStats } from '../src/types';
 
 function makeStats(overrides?: Partial<PlayerStats>): PlayerStats {
@@ -144,5 +148,75 @@ describe('Phase 4 — Cyberware & Ripperdoc Surgery', () => {
     const psychoStats = makeStats({ cryptos: 0, reputation: 10 });
     const psychoRes = interactWithRestaurant('kuro_neko', [meatC], psychoStats, () => {}, psychoFx);
     expect(psychoRes.totalCryptos).toBeLessThan(baseRes.totalCryptos);
+  });
+
+  it('allows buying and using Neuro-Blocker (20₵) to suppress -20% luxury penalty at Kuro-Neko & Apex Omakase', () => {
+    const neuroOffer = RIPPERDOC_OFFERS.find((o) => o.templateId === 'neuro_blocker');
+    expect(neuroOffer).toBeDefined();
+    expect(neuroOffer?.price).toBe(20);
+
+    const inv: Item[] = [];
+    const shopStats = makeStats({ cryptos: 50 });
+    expect(buyShopOffer(neuroOffer!, inv, shopStats, () => {})).toBe(true);
+    expect(shopStats.cryptos).toBe(30);
+    expect(inv.length).toBe(1);
+
+    const useRes = useOrEquipInventorySlot(0, inv, shopStats, () => {});
+    expect(useRes.inventoryChanged).toBe(true);
+    expect(useRes.neuroBlockerGranted).toBe(NEURO_BLOCKER_DURATION);
+    expect(inv.length).toBe(0);
+
+    const psychoChrome: InstalledCyberware = {
+      optics: 'bio_thermal',
+      nervous: 'micro_sandevistan',
+      torso: 'biotoxin_scrubber',
+    };
+    const suppressedFx = computeCyberwareEffects(psychoChrome, 0, useRes.neuroBlockerGranted);
+    expect(suppressedFx.humanityState).toBe('cyberpsycho');
+    expect(suppressedFx.neuroBlockerActive).toBe(true);
+    expect(suppressedFx.highEndRestaurantPenalty).toBe(1.0);
+    expect(suppressedFx.attackBonus).toBe(4); // Keeps combat overdrive
+
+    // Verify full payout at both Kuro-Neko and Apex Omakase when suppressed
+    const chimera = spawnNpc('glass_chimera', 10, 10, 1);
+    for (const restId of ['kuro_neko', 'apex_omakase'] as const) {
+      const mBase = createMeatItem(chimera, 'clean')!;
+      const mSuppressed = createMeatItem(chimera, 'clean')!;
+      const baseOut = interactWithRestaurant(restId, [mBase], makeStats({ cryptos: 0, reputation: 15 }), () => {});
+      const supOut = interactWithRestaurant(
+        restId,
+        [mSuppressed],
+        makeStats({ cryptos: 0, reputation: 15 }),
+        () => {},
+        suppressedFx
+      );
+      expect(supOut.totalCryptos).toBe(baseOut.totalCryptos);
+    }
+  });
+
+  it('applies subtle log glitches and whispers only in Edgerunner/Cyberpsycho when not suppressed', () => {
+    const sample = 'Entered Neon Avenue with 125₵ and 80% HP.';
+
+    // Stable never glitches
+    expect(glitchLogText(sample, 'stable', false, () => 0)).toBe(sample);
+    expect(getAmbientGlitchWhisper('stable', false, () => 0)).toBeNull();
+
+    // Edgerunner & Cyberpsycho glitch when triggered, without corrupting numbers/symbols
+    const edgeGlitched = glitchLogText(sample, 'edgerunner', false, () => 0.05);
+    expect(edgeGlitched).not.toBe(sample);
+    expect(edgeGlitched).toContain('125₵');
+    expect(edgeGlitched).toContain('80%');
+
+    const psychoGlitched = glitchLogText(sample, 'cyberpsycho', false, () => 0.05);
+    expect(psychoGlitched).not.toBe(sample);
+    expect(psychoGlitched).toContain('125₵');
+
+    // Ambient whispers trigger in Edgerunner & Cyberpsycho
+    expect(getAmbientGlitchWhisper('edgerunner', false, () => 0.01)).toContain('// ');
+    expect(getAmbientGlitchWhisper('cyberpsycho', false, () => 0.01)).toContain('// ');
+
+    // Neuro-Blocker suppresses both log glitches and whispers
+    expect(glitchLogText(sample, 'cyberpsycho', true, () => 0)).toBe(sample);
+    expect(getAmbientGlitchWhisper('cyberpsycho', true, () => 0)).toBeNull();
   });
 });

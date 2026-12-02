@@ -4,12 +4,14 @@ import { CyberwareId, CyberwareSlot, InstalledCyberware, LogFn, PlayerStats } fr
 export const MAX_HUMANITY = 100;
 export const SANDEVISTAN_DURATION = 3;
 export const SANDEVISTAN_COOLDOWN = 25;
+export const NEURO_BLOCKER_DURATION = 60;
 
 export type HumanityState = 'stable' | 'edgerunner' | 'cyberpsycho';
 
 export interface CyberwareEffects {
   humanity: number;
   humanityState: HumanityState;
+  neuroBlockerActive: boolean;
   attackBonus: number;
   defenseBonus: number;
   maxHpBonus: number;
@@ -34,7 +36,8 @@ export interface CyberwareEffects {
  */
 export function computeCyberwareEffects(
   installed: InstalledCyberware,
-  adrenalineActiveTurns = 0
+  adrenalineActiveTurns = 0,
+  neuroBlockerTurns = 0
 ): CyberwareEffects {
   let humanityLoss = 0;
   for (const id of Object.values(installed)) {
@@ -71,7 +74,8 @@ export function computeCyberwareEffects(
     attackBonus += 4;
     critChanceBonus += 0.1;
   }
-  const highEndRestaurantPenalty = humanityState === 'cyberpsycho' ? 0.8 : 1.0;
+  const neuroBlockerActive = neuroBlockerTurns > 0;
+  const highEndRestaurantPenalty = humanityState === 'cyberpsycho' && !neuroBlockerActive ? 0.8 : 1.0;
 
   // Optics
   if (installed.optics === 'gourmet_scanner') {
@@ -123,6 +127,7 @@ export function computeCyberwareEffects(
   return {
     humanity,
     humanityState,
+    neuroBlockerActive,
     attackBonus,
     defenseBonus,
     maxHpBonus,
@@ -191,7 +196,10 @@ export function installCyberware(
     'highlight'
   );
   if (fx.humanityState === 'cyberpsycho') {
-    log('WARNING: Humanity critically low (<30)! High-end restaurants will penalize payouts (-20%).', 'danger');
+    log(
+      'WARNING: Humanity critically low (<30)! Luxury kitchens penalize payouts (-20%) — buy a Neuro-Blocker (20₵) at Vance to suppress.',
+      'danger'
+    );
   }
   return true;
 }
@@ -219,4 +227,84 @@ export function removeCyberware(
     'info'
   );
   return true;
+}
+
+const GLITCH_CHAR_MAP: Record<string, string> = {
+  a: '4',
+  e: '3',
+  i: '1',
+  o: '0',
+  s: '5',
+  t: '7',
+};
+
+const EDGERUNNER_WHISPERS: string[] = [
+  '// optic-nerve micro-flicker: neon reflections smear across your HUD.',
+  '// chrome-hum: your pulse syncs with the streetlamp ballast.',
+  '// synaptic echo: you hear footsteps half a beat before you step.',
+  '// peripheral static: a shadow twitches at the edge of your visor.',
+];
+
+const CYBERPSYCHO_WHISPERS: string[] = [
+  '// NEURAL DESYNC: the walls are humming at 60Hz.',
+  '// CHROME OVERLOAD: meat is just wet circuitry waiting to be carved.',
+  '// OPTIC BLEED: static crawls behind your eyes — a Neuro-Blocker would quiet it.',
+  '// [ERR_0x4F]: your fingers twitch before you tell them to move.',
+  '// HUD ARTIFACT: every heartbeat sounds like a servo locking into place.',
+];
+
+/**
+ * Applies subtle cosmetic ASCII-flicker glitches to log messages when Humanity
+ * is in the Edgerunner or Cyberpsycho range (suppressed while Neuro-Blocker is active).
+ * Never alters digits, currency symbols, or percentages so numbers remain legible.
+ */
+export function glitchLogText(
+  text: string,
+  state: HumanityState,
+  neuroBlockerActive: boolean,
+  rng: () => number = Math.random
+): string {
+  if (state === 'stable' || neuroBlockerActive || text.length < 6) {
+    return text;
+  }
+  const triggerChance = state === 'cyberpsycho' ? 0.4 : 0.18;
+  if (rng() >= triggerChance) {
+    return text;
+  }
+
+  const candidateIndices: number[] = [];
+  for (let i = 1; i < text.length - 1; i++) {
+    const ch = text[i];
+    if (GLITCH_CHAR_MAP[ch] && /[a-zA-Z]/.test(text[i - 1]) && /[a-zA-Z]/.test(text[i + 1])) {
+      candidateIndices.push(i);
+    }
+  }
+  if (candidateIndices.length === 0) return text;
+
+  const swaps = state === 'cyberpsycho' ? Math.min(3, Math.max(2, Math.floor(rng() * 2) + 2)) : 1;
+  const chars = text.split('');
+  const used = new Set<number>();
+  for (let s = 0; s < swaps && used.size < candidateIndices.length; s++) {
+    const pick = candidateIndices[Math.floor(rng() * candidateIndices.length)];
+    if (used.has(pick)) continue;
+    used.add(pick);
+    chars[pick] = GLITCH_CHAR_MAP[chars[pick]] ?? chars[pick];
+  }
+  return chars.join('');
+}
+
+/**
+ * Occasionally returns a subtle atmospheric neural-static log whisper
+ * in the Edgerunner or Cyberpsycho state (suppressed while Neuro-Blocker is active).
+ */
+export function getAmbientGlitchWhisper(
+  state: HumanityState,
+  neuroBlockerActive: boolean,
+  rng: () => number = Math.random
+): string | null {
+  if (state === 'stable' || neuroBlockerActive) return null;
+  const chance = state === 'cyberpsycho' ? 0.055 : 0.025;
+  if (rng() >= chance) return null;
+  const pool = state === 'cyberpsycho' ? CYBERPSYCHO_WHISPERS : EDGERUNNER_WHISPERS;
+  return pool[Math.floor(rng() * pool.length)] ?? null;
 }

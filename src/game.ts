@@ -9,6 +9,8 @@ import { ContractSystem } from './systems/contractSystem';
 import {
   computeCyberwareEffects,
   CyberwareEffects,
+  getAmbientGlitchWhisper,
+  glitchLogText,
   installCyberware,
   removeCyberware,
   SANDEVISTAN_COOLDOWN,
@@ -84,6 +86,7 @@ export class NeonDystopiaGame {
   private sandevistanCooldown = 0;
   private adrenalineActiveTurns = 0;
   private adrenalineUsedTonight = false;
+  private neuroBlockerTurns = 0;
   private logs: LogMessage[] = [];
   private hoverTile: { x: number; y: number } | null = null;
   private mouseviewTimer = 0;
@@ -130,6 +133,7 @@ export class NeonDystopiaGame {
       onInstallCyberware: (id) => this.handleInstallCyberware(id),
       onRemoveCyberware: (slot) => this.handleRemoveCyberware(slot),
       getInstalledCyberware: () => this.cyberware,
+      getNeuroBlockerTurns: () => this.neuroBlockerTurns,
       getPlayerStats: () => this.stats,
       onSaveNow: () => this.persistCurrentSave(true),
       onRestartRun: () => this.restartCurrentRun(),
@@ -365,11 +369,15 @@ export class NeonDystopiaGame {
       (t, tone) => this.addLog(t, tone),
       this.getCyberFx()
     );
+    if (res.neuroBlockerGranted) {
+      this.neuroBlockerTurns += res.neuroBlockerGranted;
+    }
     if (res.statsChanged || res.inventoryChanged) {
       this.audio.playUseItem(isConsumable);
     }
     if (res.statsChanged) this.renderStats();
     if (res.inventoryChanged) this.renderInventory();
+    if (res.neuroBlockerGranted) this.persistCurrentSave(false);
   }
 
   private handleDropSlot(slotIdx: number): void {
@@ -577,6 +585,19 @@ export class NeonDystopiaGame {
       }
     }
 
+    if (this.neuroBlockerTurns > 0) {
+      this.neuroBlockerTurns--;
+      if (this.neuroBlockerTurns === 0) {
+        const afterFx = this.getCyberFx();
+        if (afterFx.humanityState === 'cyberpsycho') {
+          this.addLog('Neuro-Blocker wears off — neural static & luxury sale penalty (-20%) return!', 'danger');
+        } else {
+          this.addLog('Neuro-Blocker wears off.', 'info');
+        }
+      }
+      this.renderStats();
+    }
+
     if (this.sandevistanActiveTurns > 0) {
       this.sandevistanActiveTurns--;
       if (this.sandevistanActiveTurns === 0) {
@@ -632,6 +653,14 @@ export class NeonDystopiaGame {
     if (this.turnsSinceSave >= 10) {
       this.turnsSinceSave = 0;
       this.persistCurrentSave(false);
+    }
+
+    if (!this.isDead) {
+      const postFx = this.getCyberFx();
+      const whisper = getAmbientGlitchWhisper(postFx.humanityState, postFx.neuroBlockerActive);
+      if (whisper) {
+        this.addLog(whisper, postFx.humanityState === 'cyberpsycho' ? 'danger' : 'info');
+      }
     }
   }
 
@@ -716,7 +745,7 @@ export class NeonDystopiaGame {
   }
 
   private getCyberFx(): CyberwareEffects {
-    return computeCyberwareEffects(this.cyberware, this.adrenalineActiveTurns);
+    return computeCyberwareEffects(this.cyberware, this.adrenalineActiveTurns, this.neuroBlockerTurns);
   }
 
   private syncCyberwareEffects(): void {
@@ -778,6 +807,7 @@ export class NeonDystopiaGame {
     this.isDead = false;
     this.adrenalineUsedTonight = false;
     this.sandevistanCooldown = 0;
+    this.neuroBlockerTurns = 0;
     this.audio.playUseItem(true);
     this.modals.closeStash();
     this.renderStats();
@@ -865,6 +895,7 @@ export class NeonDystopiaGame {
       worldSeed: this.world.seed,
       podStash: this.podStash,
       cyberware: this.cyberware,
+      neuroBlockerTurns: this.neuroBlockerTurns,
     });
     this.saves.saveGame(snap);
     if (announce) {
@@ -902,6 +933,7 @@ export class NeonDystopiaGame {
     this.sandevistanCooldown = 0;
     this.adrenalineActiveTurns = 0;
     this.adrenalineUsedTonight = false;
+    this.neuroBlockerTurns = slot.neuroBlockerTurns ?? 0;
     this.contracts.active = { ...slot.activeContract };
     this.fov.enabled = slot.fovEnabled ?? true;
     this.rain.enabled = slot.rainEnabled ?? true;
@@ -946,6 +978,7 @@ export class NeonDystopiaGame {
     this.sandevistanCooldown = 0;
     this.adrenalineActiveTurns = 0;
     this.adrenalineUsedTonight = false;
+    this.neuroBlockerTurns = 0;
     this.contracts = new ContractSystem(0);
     this.bestiary.reset();
     this.isDead = false;
@@ -988,6 +1021,7 @@ export class NeonDystopiaGame {
     this.sandevistanCooldown = 0;
     this.adrenalineActiveTurns = 0;
     this.adrenalineUsedTonight = false;
+    this.neuroBlockerTurns = 0;
     this.contracts = new ContractSystem(0);
     this.bestiary.reset();
     this.modals.syncBestiaryButton();
@@ -1120,7 +1154,11 @@ export class NeonDystopiaGame {
   }
 
   private addLog(text: string, tone: LogMessage['tone'] = 'normal'): void {
-    this.logs.push({ text, tone });
+    const fx = this.getCyberFx();
+    const display = text.startsWith('// ')
+      ? text
+      : glitchLogText(text, fx.humanityState, fx.neuroBlockerActive);
+    this.logs.push({ text: display, tone });
     if (this.logs.length > 40) {
       this.logs.shift();
     }
@@ -1128,10 +1166,18 @@ export class NeonDystopiaGame {
   }
 
   private renderStats(): void {
-    this.hud.renderStats(this.playerName, this.archetypeId, this.stats, this.inventory, this.getCyberFx(), {
-      activeTurns: this.sandevistanActiveTurns,
-      cooldown: this.sandevistanCooldown,
-    });
+    this.hud.renderStats(
+      this.playerName,
+      this.archetypeId,
+      this.stats,
+      this.inventory,
+      this.getCyberFx(),
+      {
+        activeTurns: this.sandevistanActiveTurns,
+        cooldown: this.sandevistanCooldown,
+      },
+      this.neuroBlockerTurns
+    );
   }
 
   private syncAmbience(): void {

@@ -18,6 +18,7 @@ export interface ModalsCallbacks {
   onInstallCyberware: (id: CyberwareId) => void;
   onRemoveCyberware: (slot: CyberwareSlot) => void;
   getInstalledCyberware: () => InstalledCyberware;
+  getNeuroBlockerTurns: () => number;
   getPlayerStats: () => PlayerStats;
   onSaveNow: () => void;
   onRestartRun: () => void;
@@ -195,19 +196,25 @@ export class GameModals {
   public renderCyberware(): void {
     const installed = this.cb.getInstalledCyberware();
     const stats = this.cb.getPlayerStats();
-    const fx = computeCyberwareEffects(installed);
+    const neuroTurns = this.cb.getNeuroBlockerTurns();
+    const fx = computeCyberwareEffects(installed, 0, neuroTurns);
 
-    const hColor =
-      fx.humanityState === 'cyberpsycho'
+    const hColor = fx.neuroBlockerActive
+      ? '#a887ff'
+      : fx.humanityState === 'cyberpsycho'
         ? '#ff6868'
         : fx.humanityState === 'edgerunner'
           ? '#f0d848'
           : '#64e84c';
     const stateLabel =
       fx.humanityState === 'cyberpsycho'
-        ? 'CYBERPSYCHO (-20% Luxury Sales)'
+        ? fx.neuroBlockerActive
+          ? `CYBERPSYCHO (SUPPRESSED · ${neuroTurns}t)`
+          : 'CYBERPSYCHO (-20% Luxury Sales)'
         : fx.humanityState === 'edgerunner'
-          ? 'EDGERUNNER (+2 ATK)'
+          ? fx.neuroBlockerActive
+            ? `EDGERUNNER (+2 ATK · BLK ${neuroTurns}t)`
+            : 'EDGERUNNER (+2 ATK)'
           : 'STABLE';
 
     this.cyberSummary.innerHTML = `

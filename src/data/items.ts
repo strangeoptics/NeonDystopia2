@@ -4,6 +4,7 @@ export type ItemTemplateId =
   | 'hotel_keycard'
   | 'neon_trenchcoat'
   | 'synth_stim'
+  | 'neuro_blocker'
   | 'antitox_stim'
   | 'street_stimpack'
   | 'med_injector'
@@ -63,6 +64,14 @@ export const ITEM_TEMPLATES: Record<ItemTemplateId, ItemBlueprint> = {
     fg: { r: 88, g: 245, b: 120 },
     category: 'consumable',
     healHp: 25,
+  },
+  neuro_blocker: {
+    name: 'Neuro-Blocker',
+    description: 'Immunosuppressant ampoule that suppresses the -20% Cyberpsycho luxury sale penalty & HUD glitches for 60 turns.',
+    glyph: '!',
+    fg: { r: 168, g: 135, b: 255 },
+    category: 'consumable',
+    neuroBlockerTurns: 60,
   },
   antitox_stim: {
     name: 'Antitox Stim',

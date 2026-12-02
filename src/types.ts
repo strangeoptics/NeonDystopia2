@@ -135,6 +135,8 @@ export interface Item {
   cutStyle?: WeaponCutStyle;
   /** Cooling gear decay multiplier (e.g. 0.5 = 50% slower freshness decay) */
   decayMultiplier?: number;
+  /** Neuro-Blocker duration in turns (suppresses Cyberpsycho penalty & glitches) */
+  neuroBlockerTurns?: number;
   /** Harvested sashimi meat metadata */
   freshness?: number;
   maxFreshness?: number;
@@ -254,6 +256,8 @@ export interface SaveSlotData {
   podStash?: Item[];
   /** Installed Ripperdoc Cyberware implants per body slot */
   cyberware?: InstalledCyberware;
+  /** Remaining turns of active Neuro-Blocker suppression */
+  neuroBlockerTurns?: number;
 }
 
 export interface PlayerStats {
