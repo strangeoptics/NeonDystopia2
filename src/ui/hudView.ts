@@ -23,7 +23,7 @@ export interface LevelPanelState {
 
 export class HudView {
   private statsBody: HTMLElement;
-  private levelBody: HTMLElement;
+  private levelBody: HTMLElement | null;
   private inventoryBody: HTMLElement;
   private logEl: HTMLElement;
   private mouseviewEl: HTMLElement;
@@ -32,7 +32,7 @@ export class HudView {
 
   constructor() {
     this.statsBody = document.getElementById('stats-body') as HTMLElement;
-    this.levelBody = document.getElementById('level-body') as HTMLElement;
+    this.levelBody = document.getElementById('level-body');
     this.inventoryBody = document.getElementById('inventory-body') as HTMLElement;
     this.logEl = document.getElementById('log-messages') as HTMLElement;
     this.mouseviewEl = document.getElementById('mouseview-content') as HTMLElement;
@@ -96,6 +96,7 @@ export class HudView {
       this.audioBtn.textContent = state.audioEnabled ? 'SFX:ON' : 'SFX:OFF';
       this.audioBtn.style.color = state.audioEnabled ? '' : '#9aa5a2';
     }
+    if (!this.levelBody) return;
     const c = state.activeContract;
     const peekLine =
       state.viewZOffset !== 0
