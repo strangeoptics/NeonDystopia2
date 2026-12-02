@@ -470,6 +470,25 @@ export class AsciiRenderer {
           (tile.kind === 'stairs_up' && depthDelta === 0) ||
           (tile.kind === 'terminal' && depthDelta === 0);
 
+        if (tile.kind === 'neon_sign') {
+          const depthAtten = depthDelta <= 0 ? 1.0 : Math.pow(0.65, depthDelta);
+          const nr = Math.round(tile.fg.r * depthAtten);
+          const ng = Math.round(tile.fg.g * depthAtten);
+          const nb = Math.round(tile.fg.b * depthAtten);
+          // Subtle neon halo behind the sign cell
+          ctx.fillStyle = `rgba(${nr}, ${ng}, ${nb}, ${(0.22 * depthAtten).toFixed(3)})`;
+          ctx.fillRect(col * this.cellW, row * this.cellH, this.cellW, this.cellH);
+          // Crisp neon tube bloom
+          const neonCss = `rgb(${nr}, ${ng}, ${nb})`;
+          ctx.save();
+          ctx.shadowColor = neonCss;
+          ctx.shadowBlur = depthDelta === 0 ? 10 : 5;
+          ctx.fillStyle = neonCss;
+          ctx.fillText(tile.glyph, px, py);
+          ctx.restore();
+          continue;
+        }
+
         ctx.fillStyle = shadeColor(tile.fg, light, depthDelta, selfEmissive);
         ctx.fillText(tile.glyph, px, py);
       }

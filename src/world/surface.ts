@@ -320,6 +320,7 @@ function buildNorthEastSprawl(tiles: Tile[][][], lights: LightSource[]): void {
       setTile(tiles, z, 48, 15, terminalTile('Med-Scanner', 'Displays cyberware compatibility metrics.'));
       setTile(tiles, z, 39, 18, terminalTile('Cryo-Cabinet', 'Chilled storage for optical implants.'));
       placeNeonVertical(tiles, 1, 37, 13, 'DOC', C_NEON_CYAN);
+      lights.push({ x: 37, y: 14, z: 1, radius: 6.0, intensity: 0.9, color: C_NEON_CYAN });
     } else if (z === 2) {
       setTile(tiles, z, 48, 11, stairsDownTile());
       setTile(tiles, z, 37, 11, doorTile(false));
@@ -342,6 +343,7 @@ function buildNorthEastSprawl(tiles: Tile[][][], lights: LightSource[]): void {
   setTile(tiles, 0, 41, 28, stairsDownTile());
   setTile(tiles, 0, 42, 28, stairsDownTile());
   placeNeonHorizontal(tiles, 0, 41, 25, 'SUB', C_NEON_CYAN);
+  lights.push({ x: 42, y: 25, z: 0, radius: 5.5, intensity: 0.85, color: C_NEON_CYAN });
 
   drawBoxWalls(tiles, 0, 67, 26, 70, 29, true, true);
   setTile(tiles, 0, 67, 28, floorTile(false, 'Metro Entry (East)', 'Stairs leading down to the east end of B1 Metro Station.'));
@@ -374,6 +376,7 @@ function buildNorthEastSprawl(tiles: Tile[][][], lights: LightSource[]): void {
       setTile(tiles, z, 56, 10, terminalTile('Sashimi Grade Scanner', 'Laser spectrometer verifying cut precision and cellular freshness.'));
       setTile(tiles, z, 56, 15, terminalTile('Omakase Menu', 'Displays tonight\'s rare B3/B4 delicacies.'));
       placeNeonHorizontal(tiles, z, 57, 7, 'SUSHI', C_NEON_CYAN);
+      lights.push({ x: 59, y: 7, z, radius: 6.0, intensity: 0.88, color: C_NEON_CYAN });
     }
     lights.push({ x: 60, y: 14, z, radius: 6.5, intensity: 0.85, color: { r: 255, g: 105, b: 225 }, flicker: z === 0 });
   }
@@ -555,7 +558,10 @@ function buildSouthWestBazaar(tiles: Tile[][][], lights: LightSource[]): void {
     setTile(tiles, 0, Math.floor((s.x1 + s.x2) / 2), s.y2, counterTile('▒', 'Market Counter', 'Cluttered street-market stall counter.'));
     setTile(tiles, 0, s.x1 + 1, s.y1 + 1, terminalTile('Stall Terminal', 'Scrolling prices in Cryptos.'));
     placeNeonHorizontal(tiles, 0, s.x1 + 1, s.y1, s.label, s.color);
-    lights.push({ x: Math.floor((s.x1 + s.x2) / 2), y: s.y2 + 1, z: 0, radius: 5.0, intensity: 0.72, color: s.color });
+    lights.push(
+      { x: Math.floor((s.x1 + s.x2) / 2), y: s.y1, z: 0, radius: 5.5, intensity: 0.85, color: s.color },
+      { x: Math.floor((s.x1 + s.x2) / 2), y: s.y2 + 1, z: 0, radius: 5.0, intensity: 0.72, color: s.color }
+    );
   }
 
   for (let z = 0; z <= 1; z++) {
@@ -567,6 +573,7 @@ function buildSouthWestBazaar(tiles: Tile[][][], lights: LightSource[]): void {
       setTile(tiles, z, 5, 58, terminalTile('Server Bank', 'Rows of blinking contraband data drives.'));
       setTile(tiles, z, 11, 60, stairsUpTile());
       placeNeonHorizontal(tiles, 0, 3, 56, 'DATA', C_NEON_CYAN);
+      lights.push({ x: 5, y: 56, z: 0, radius: 5.5, intensity: 0.85, color: C_NEON_CYAN });
     } else {
       setTile(tiles, z, 11, 60, stairsDownTile());
       setTile(tiles, z, 5, 59, terminalTile('Mainframe Node', 'Humming decryption terminal.'));
@@ -587,6 +594,7 @@ function buildSouthEastSprawl(tiles: Tile[][][], lights: LightSource[]): void {
       setTile(tiles, z, 41, 48, terminalTile('Diagnostic Lift', 'Hydraulic lift for tuning autonomous cabs.'));
       setTile(tiles, z, 53, 46, stairsUpTile());
       placeNeonHorizontal(tiles, 0, 39, 44, 'GARAGE', C_NEON_AMBER);
+      lights.push({ x: 42, y: 44, z: 0, radius: 6.5, intensity: 0.9, color: C_NEON_AMBER });
     } else {
       setTile(tiles, z, 53, 46, stairsDownTile());
       setTile(tiles, z, 41, 50, bedTile('Mechanic Cot', 'Grease-stained cot above the chop shop.'));

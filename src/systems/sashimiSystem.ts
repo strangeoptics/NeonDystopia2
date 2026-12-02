@@ -44,7 +44,7 @@ export function createMeatItem(creature: Entity, cutQuality: CutQuality): Item |
   if (!creature.meatDrop) return null;
   const spec = creature.meatDrop;
   const cutMeta = CUT_QUALITY_META[cutQuality];
-  const baseDecay = 1.4; // ~71 turns from 100% -> 0% without cooling gear
+  const baseDecay = 0.25; // ~44 turns Prime (>=80%), ~111 turns Fresh (>=50%), ~178 turns before Spoiled
 
   return {
     id: `meat-${creature.id}-${nextMeatUid++}`,
@@ -55,7 +55,7 @@ export function createMeatItem(creature: Entity, cutQuality: CutQuality): Item |
     category: 'meat',
     freshness: 100,
     maxFreshness: 100,
-    decayPerTurn: Number((baseDecay * cutMeta.decayMult).toFixed(2)),
+    decayPerTurn: Number((baseDecay * cutMeta.decayMult).toFixed(3)),
     cutQuality,
     baseMeatValue: spec.baseValue,
     meatTier: spec.tier,
@@ -87,8 +87,8 @@ export function decayMeatTurn(inventory: Item[], worldItems: WorldItem[], log: L
   for (const item of inventory) {
     if (item.category !== 'meat' || item.freshness === undefined || item.freshness <= 0) continue;
     const prev = item.freshness;
-    const step = (item.decayPerTurn ?? 1.4) * cooler.mult;
-    item.freshness = Math.max(0, Number((prev - step).toFixed(2)));
+    const step = (item.decayPerTurn ?? 0.45) * cooler.mult;
+    item.freshness = Math.max(0, Number((prev - step).toFixed(3)));
     inventoryChanged = true;
 
     if (prev >= 50 && item.freshness < 50) {
@@ -101,8 +101,8 @@ export function decayMeatTurn(inventory: Item[], worldItems: WorldItem[], log: L
   for (const wi of worldItems) {
     const item = wi.item;
     if (item.category !== 'meat' || item.freshness === undefined || item.freshness <= 0) continue;
-    const step = (item.decayPerTurn ?? 1.4) * 1.15; // decays slightly faster on the dirty sewer floor
-    item.freshness = Math.max(0, Number((item.freshness - step).toFixed(2)));
+    const step = (item.decayPerTurn ?? 0.45) * 1.1;
+    item.freshness = Math.max(0, Number((item.freshness - step).toFixed(3)));
   }
 
   return inventoryChanged;
