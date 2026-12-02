@@ -100,7 +100,8 @@ export class NpcSystem {
     fov: FovSystem,
     traffic: TrafficSystem,
     log: LogFn,
-    onStatsChanged: () => void
+    onStatsChanged: () => void,
+    onEnemyAttack?: (attacker: Entity) => void
   ): boolean {
     for (const ent of world.entities) {
       if (!ent.hostile || ent.z !== player.z) continue;
@@ -153,6 +154,7 @@ export class NpcSystem {
 
       // Adjacent (including diagonally): attack player!
       if (Math.max(Math.abs(player.x - ent.x), Math.abs(player.y - ent.y)) === 1) {
+        onEnemyAttack?.(ent);
         const variance = Math.floor(Math.random() * 3) - 1;
         const dmg = Math.max(1, (ent.attack ?? 6) - stats.defense + variance);
         stats.hp = Math.max(0, stats.hp - dmg);

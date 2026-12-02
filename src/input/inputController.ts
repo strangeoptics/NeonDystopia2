@@ -10,6 +10,7 @@ export interface InputCallbacks {
   onCloseShop: () => void;
   onPurchaseOffer: (idx: number) => void;
   onToggleSaves: () => void;
+  onToggleBestiary: () => void;
   onZPeek: (delta: number) => void;
   onResetZPeek: () => void;
   onRespawn: () => void;
@@ -20,10 +21,13 @@ export interface InputCallbacks {
   onUseInventorySlot: (slotIdx: number) => void;
   onToggleFov: () => void;
   onToggleRain: () => void;
+  onToggleAudio: () => void;
+  onUserGesture: () => void;
   isDead: () => boolean;
   isDevOpen: () => boolean;
   isSavesOpen: () => boolean;
   isShopOpen: () => boolean;
+  isBestiaryOpen: () => boolean;
 }
 
 export class InputController {
@@ -37,7 +41,18 @@ export class InputController {
   private bind(canvas: HTMLCanvasElement): void {
     window.addEventListener('resize', () => this.cb.onResize());
 
+    window.addEventListener('pointerdown', () => {
+      this.cb.onUserGesture();
+    });
+
+    const audioBtn = document.getElementById('toggle-audio-btn');
+    audioBtn?.addEventListener('click', () => {
+      this.cb.onUserGesture();
+      this.cb.onToggleAudio();
+    });
+
     window.addEventListener('keydown', (e) => {
+      this.cb.onUserGesture();
       if (e.repeat && (e.key === 'e' || e.key === 'E' || e.key === '<' || e.key === '>')) {
         return;
       }
@@ -53,7 +68,7 @@ export class InputController {
     canvas.addEventListener(
       'wheel',
       (e) => {
-        if (this.cb.isShopOpen() || this.cb.isSavesOpen() || this.cb.isDevOpen()) return;
+        if (this.cb.isShopOpen() || this.cb.isSavesOpen() || this.cb.isDevOpen() || this.cb.isBestiaryOpen()) return;
         e.preventDefault();
         this.cb.onWheelZPeek(e.deltaY < 0 ? 1 : -1);
       },
@@ -101,6 +116,14 @@ export class InputController {
       return false;
     }
 
+    if (this.cb.isBestiaryOpen()) {
+      if (key === 'Escape' || key === 'b' || key === 'B') {
+        this.cb.onToggleBestiary();
+        return true;
+      }
+      return true;
+    }
+
     if (this.cb.isShopOpen()) {
       if (key === 'Escape') {
         this.cb.onCloseShop();
@@ -115,6 +138,10 @@ export class InputController {
 
     if (key === 'p' || key === 'P') {
       this.cb.onToggleSaves();
+      return true;
+    }
+    if (key === 'b' || key === 'B') {
+      this.cb.onToggleBestiary();
       return true;
     }
 
@@ -178,6 +205,9 @@ export class InputController {
       return true;
     } else if (key === 't' || key === 'T') {
       this.cb.onToggleRain();
+      return true;
+    } else if (key === 'm' || key === 'M') {
+      this.cb.onToggleAudio();
       return true;
     } else {
       return false;

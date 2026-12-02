@@ -1,5 +1,14 @@
 import { createItem, ItemTemplateId } from '../data/items';
-import { ContractSpec, Item, PlayerArchetype, PlayerArchetypeId, PlayerStats, SaveSlotData, WorldData } from '../types';
+import {
+  BestiaryProgressRecord,
+  ContractSpec,
+  Item,
+  PlayerArchetype,
+  PlayerArchetypeId,
+  PlayerStats,
+  SaveSlotData,
+  WorldData,
+} from '../types';
 import { openTile } from '../world/tiles';
 import { cloneItem, recomputePlayerStats } from './inventorySystem';
 
@@ -88,6 +97,8 @@ export interface SaveSnapshotInput {
   world: WorldData;
   defeatedEnemyIds: string[];
   openedTiles?: Iterable<string>;
+  bestiaryUnlocked?: boolean;
+  bestiaryProgress?: Record<string, BestiaryProgressRecord>;
 }
 
 export class SaveSystem {
@@ -195,6 +206,8 @@ export class SaveSystem {
         z: wi.z,
         item: cloneItem(wi.item),
       })),
+      bestiaryUnlocked: input.bestiaryUnlocked ?? false,
+      bestiaryProgress: input.bestiaryProgress ?? {},
     };
   }
 }

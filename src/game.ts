@@ -1,8 +1,10 @@
+import { AudioSystem } from './audio';
 import { FovSystem } from './fov';
 import { InputController } from './input/inputController';
 import { LightingSystem } from './lighting';
 import { RainSystem } from './rain';
 import { AsciiRenderer } from './renderer';
+import { BestiarySystem } from './systems/bestiarySystem';
 import { ContractSystem } from './systems/contractSystem';
 import { createDevCheats } from './systems/devCheats';
 import {
@@ -14,7 +16,7 @@ import {
 } from './systems/inventorySystem';
 import { NpcSystem } from './systems/npcSystem';
 import { interactWithRestaurant } from './systems/restaurantSystem';
-import { decayMeatTurn } from './systems/sashimiSystem';
+import { decayMeatTurn, getCutQualityForWeapon } from './systems/sashimiSystem';
 import {
   createStartingLoadout,
   parseUrlSpawn,
@@ -37,9 +39,11 @@ export class NeonDystopiaGame {
   private fov!: FovSystem;
   private lighting: LightingSystem;
   private rain: RainSystem;
+  private audio: AudioSystem;
   private npcs: NpcSystem;
   private traffic: TrafficSystem;
   private contracts: ContractSystem;
+  private bestiary: BestiarySystem;
   private saves: SaveSystem;
   private hud: HudView;
   private modals: GameModals;
@@ -76,9 +80,11 @@ export class NeonDystopiaGame {
     this.fov = new FovSystem(this.world);
     this.lighting = new LightingSystem(this.world);
     this.rain = new RainSystem();
+    this.audio = new AudioSystem();
     this.npcs = new NpcSystem();
     this.traffic = new TrafficSystem();
     this.contracts = new ContractSystem(0);
+    this.bestiary = new BestiarySystem();
     this.saves = new SaveSystem();
     this.hud = new HudView();
 
@@ -94,6 +100,9 @@ export class NeonDystopiaGame {
       onDeleteSave: (id) => this.saves.deleteSave(id),
       onTeleport: (x, y, z, label) => this.teleportTo(x, y, z, label),
       onCopySpawnUrl: () => this.copySpawnUrl(),
+      onRequestBestiary: () => this.handleToggleBestiary(),
+      isBestiaryUnlocked: () => this.bestiary.unlocked,
+      getBestiarySystem: () => this.bestiary,
       getPlayerPos: () => ({ x: this.player.x, y: this.player.y, z: this.player.z }),
       getSavesList: () => this.saves.listSaves(),
       getActiveSaveId: () => this.activeSaveId,
@@ -143,10 +152,12 @@ export class NeonDystopiaGame {
       onCloseModals: () => {
         this.modals.closeSaves();
         this.modals.closeDev();
+        this.modals.closeBestiary();
       },
       onCloseShop: () => this.modals.closeShop(),
       onPurchaseOffer: (idx) => this.purchaseOffer(idx),
       onToggleSaves: () => (this.modals.savesOpen ? this.modals.closeSaves() : this.modals.openSaves()),
+      onToggleBestiary: () => this.handleToggleBestiary(),
       onZPeek: (delta) => this.adjustViewZPeek(delta),
       onResetZPeek: () => this.resetViewZPeek(),
       onRespawn: () => this.respawnPlayer(),
@@ -160,6 +171,9 @@ export class NeonDystopiaGame {
         const res = pickupGroundItem(this.world, this.player, this.inventory, this.stats, (t, tone) =>
           this.addLog(t, tone)
         );
+        if (res.statsChanged || res.inventoryChanged) {
+          this.audio.playPickup(res.statsChanged && !res.inventoryChanged);
+        }
         if (res.statsChanged) this.renderStats();
         if (res.inventoryChanged) this.renderInventory();
         this.runEnemyTurn();
@@ -167,18 +181,32 @@ export class NeonDystopiaGame {
       onUseInventorySlot: (slotIdx) => this.handleUseSlot(slotIdx),
       onToggleFov: () => {
         this.fov.enabled = !this.fov.enabled;
+        this.audio.playUiToggle();
         this.addLog(`Field of View ${this.fov.enabled ? 'ENABLED' : 'DISABLED (Full Map)'}.`, 'info');
         this.renderLevelPanel();
       },
       onToggleRain: () => {
         this.rain.enabled = !this.rain.enabled;
+        this.audio.playUiToggle();
+        this.syncAmbience();
         this.addLog(`Neon Rain ${this.rain.enabled ? 'ENABLED' : 'DISABLED'}.`, 'info');
         this.renderLevelPanel();
+      },
+      onToggleAudio: () => {
+        const on = this.audio.toggleMute();
+        this.syncAmbience();
+        this.addLog(`Web Audio SFX & Ambience ${on ? 'ENABLED' : 'MUTED'}.`, 'info');
+        this.renderLevelPanel();
+      },
+      onUserGesture: () => {
+        this.audio.unlock();
+        this.syncAmbience();
       },
       isDead: () => this.isDead,
       isDevOpen: () => this.modals.devOpen,
       isSavesOpen: () => this.modals.savesOpen,
       isShopOpen: () => this.modals.shopOpen,
+      isBestiaryOpen: () => this.modals.bestiaryOpen,
     });
 
     this.renderStats();
@@ -272,7 +300,12 @@ export class NeonDystopiaGame {
   }
 
   private handleUseSlot(slotIdx: number): void {
+    const itemBefore = this.inventory[slotIdx];
+    const isConsumable = itemBefore?.category === 'consumable';
     const res = useOrEquipInventorySlot(slotIdx, this.inventory, this.stats, (t, tone) => this.addLog(t, tone));
+    if (res.statsChanged || res.inventoryChanged) {
+      this.audio.playUseItem(isConsumable);
+    }
     if (res.statsChanged) this.renderStats();
     if (res.inventoryChanged) this.renderInventory();
   }
@@ -288,7 +321,10 @@ export class NeonDystopiaGame {
   private deliverToRestaurant(restaurantId: string): void {
     const res = interactWithRestaurant(restaurantId, this.inventory, this.stats, (t, tone) => this.addLog(t, tone));
     if (res.soldCount > 0) {
-      this.contracts.checkDelivery(restaurantId, res.soldItems, this.stats, (t, tone) => this.addLog(t, tone));
+      const contractCompleted = this.contracts.checkDelivery(restaurantId, res.soldItems, this.stats, (t, tone) =>
+        this.addLog(t, tone)
+      );
+      this.audio.playSale(contractCompleted);
       this.renderStats();
       this.renderLevelPanel();
       this.renderInventory();
@@ -326,6 +362,7 @@ export class NeonDystopiaGame {
       this.openedTiles.add(`${p.z},${nx},${ny}`);
       this.lighting.invalidateStatic();
       this.fov.compute(this.world, p.x, p.y, p.z);
+      this.audio.playDoorOpen(openedKind);
       this.addLog(
         openedKind === 'hatch'
           ? 'You slide open the capsule hatch.'
@@ -354,14 +391,20 @@ export class NeonDystopiaGame {
     const blocker = this.world.entities.find((ent) => ent !== p && ent.z === p.z && ent.x === nx && ent.y === ny);
     if (blocker) {
       if (blocker.hostile) {
+        const weapon = getEquippedWeapon(this.inventory);
+        this.bestiary.recordCombatEncounter(blocker, (t, tone) => this.addLog(t, tone));
         const killedId = this.npcs.attackEnemy(
           this.world,
           blocker,
           this.stats,
           (t, tone) => this.addLog(t, tone),
-          getEquippedWeapon(this.inventory)
+          weapon
         );
+        this.audio.playAttackHit(weapon?.cutStyle, Boolean(killedId));
         if (killedId) {
+          if (blocker.meatDrop) {
+            this.bestiary.recordHarvest(blocker, getCutQualityForWeapon(weapon));
+          }
           this.defeatedEnemyIds.push(killedId);
           this.persistCurrentSave(false);
         }
@@ -394,6 +437,8 @@ export class NeonDystopiaGame {
     p.x = nx;
     p.y = ny;
     this.fov.compute(this.world, p.x, p.y, p.z);
+    this.audio.playFootstep(tile.kind, tile.indoor);
+    this.syncAmbience();
 
     const newDistrict = this.getDistrictAt(p.x, p.y);
     if (newDistrict !== this.currentDistrict) {
@@ -427,6 +472,7 @@ export class NeonDystopiaGame {
       this.renderInventory();
     }
 
+    const hpBefore = this.stats.hp;
     const flatlined = this.npcs.runEnemyTurn(
       this.world,
       this.player,
@@ -434,13 +480,19 @@ export class NeonDystopiaGame {
       this.fov,
       this.traffic,
       (t, tone) => this.addLog(t, tone),
-      () => this.renderStats()
+      () => this.renderStats(),
+      (attacker) => this.bestiary.recordCombatEncounter(attacker, (t, tone) => this.addLog(t, tone))
     );
     if (this.godMode && this.stats.hp < this.stats.maxHp) {
       this.stats.hp = this.stats.maxHp;
       this.renderStats();
-    } else if (flatlined) {
-      this.isDead = true;
+    } else {
+      if (this.stats.hp < hpBefore || flatlined) {
+        this.audio.playPlayerHurt(flatlined);
+      }
+      if (flatlined) {
+        this.isDead = true;
+      }
     }
 
     this.turnsSinceSave++;
@@ -509,12 +561,15 @@ export class NeonDystopiaGame {
       }
     }
 
+    const goingUp = targetZ > p.z;
     this.viewZOffset = 0;
     p.x = destX;
     p.y = destY;
     p.z = targetZ;
     this.currentDistrict = this.getDistrictAt(p.x, p.y);
     this.fov.compute(this.world, p.x, p.y, p.z);
+    this.audio.playStairs(goingUp ? 'up' : 'down');
+    this.syncAmbience();
 
     this.addLog(`You move to ${this.world.levelNames[targetZ]}.`, 'highlight');
     this.renderLevelPanel();
@@ -522,11 +577,35 @@ export class NeonDystopiaGame {
     this.runEnemyTurn();
   }
 
+  private handleToggleBestiary(): void {
+    if (this.modals.bestiaryOpen) {
+      this.modals.closeBestiary();
+      return;
+    }
+    if (!this.bestiary.unlocked) {
+      this.addLog(
+        "Bestiary locked! Buy the Hunter's Bio-Codex (25₵) from Ripperdoc Vance (1F Clinic) to unlock it.",
+        'danger'
+      );
+      return;
+    }
+    this.audio.playUiToggle();
+    this.modals.openBestiary();
+  }
+
   private purchaseOffer(idx: number): void {
     const offer = RIPPERDOC_OFFERS[idx];
     if (!offer) return;
-    const ok = buyShopOffer(offer, this.inventory, this.stats, (t, tone) => this.addLog(t, tone));
+    const ok = buyShopOffer(offer, this.inventory, this.stats, (t, tone) => this.addLog(t, tone), {
+      bestiaryUnlocked: this.bestiary.unlocked,
+      onUnlockBestiary: () => {
+        this.bestiary.unlocked = true;
+        this.modals.syncBestiaryButton();
+        this.persistCurrentSave(false);
+      },
+    });
     if (ok) {
+      this.audio.playPurchase();
       this.renderStats();
       this.renderInventory();
       this.modals.renderShop();
@@ -537,6 +616,7 @@ export class NeonDystopiaGame {
 
   private persistCurrentSave(announce: boolean): void {
     const p = this.player;
+    const bestiaryState = this.bestiary.exportState();
     const snap = this.saves.createNewSlotSnapshot({
       id: this.activeSaveId,
       playerName: this.playerName,
@@ -550,6 +630,8 @@ export class NeonDystopiaGame {
       world: this.world,
       defeatedEnemyIds: this.defeatedEnemyIds,
       openedTiles: this.openedTiles,
+      bestiaryUnlocked: bestiaryState.unlocked,
+      bestiaryProgress: bestiaryState.progress,
     });
     this.saves.saveGame(snap);
     if (announce) {
@@ -584,6 +666,8 @@ export class NeonDystopiaGame {
     this.contracts.active = { ...slot.activeContract };
     this.fov.enabled = slot.fovEnabled ?? true;
     this.rain.enabled = slot.rainEnabled ?? true;
+    this.bestiary.loadState(slot.bestiaryUnlocked ?? false, slot.bestiaryProgress);
+    this.modals.syncBestiaryButton();
     this.isDead = this.stats.hp <= 0;
 
     const p = this.player;
@@ -621,6 +705,8 @@ export class NeonDystopiaGame {
     this.stats = loadout.stats;
     this.inventory = loadout.inventory;
     this.contracts = new ContractSystem(0);
+    this.bestiary.reset();
+    this.modals.syncBestiaryButton();
     this.isDead = false;
 
     const p = this.player;
@@ -697,6 +783,7 @@ export class NeonDystopiaGame {
     const vp = this.renderer.getViewportSize();
     this.rain.update(dt, vp.camX, vp.camY);
     const vz = this.effectiveViewZ;
+    this.syncAmbience();
     this.lighting.compute(this.world, this.elapsedSec, bounds, vz);
     this.renderer.render(this.world, this.lighting, this.fov, vz, this.hoverTile, this.elapsedSec, this.rain);
 
@@ -731,6 +818,12 @@ export class NeonDystopiaGame {
     this.hud.renderStats(this.playerName, this.archetypeId, this.stats, this.inventory);
   }
 
+  private syncAmbience(): void {
+    const p = this.player;
+    const tile = this.world.tiles[p.z]?.[p.y]?.[p.x];
+    this.audio.updateAmbience(p.z, tile?.indoor ?? false, this.rain.enabled);
+  }
+
   private renderLevelPanel(): void {
     const p = this.player;
     const vz = this.effectiveViewZ;
@@ -745,6 +838,7 @@ export class NeonDystopiaGame {
       y: p.y,
       fovEnabled: this.fov.enabled,
       rainEnabled: this.rain.enabled,
+      audioEnabled: this.audio.enabled,
       activeContract: this.contracts.active,
     });
   }

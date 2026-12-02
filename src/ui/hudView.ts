@@ -16,6 +16,7 @@ export interface LevelPanelState {
   y: number;
   fovEnabled: boolean;
   rainEnabled: boolean;
+  audioEnabled: boolean;
   activeContract: ContractSpec;
 }
 
@@ -25,6 +26,7 @@ export class HudView {
   private inventoryBody: HTMLElement;
   private logEl: HTMLElement;
   private mouseviewEl: HTMLElement;
+  private audioBtn: HTMLElement | null;
   private lastMouseviewHtml = '';
 
   constructor() {
@@ -33,6 +35,7 @@ export class HudView {
     this.inventoryBody = document.getElementById('inventory-body') as HTMLElement;
     this.logEl = document.getElementById('log-messages') as HTMLElement;
     this.mouseviewEl = document.getElementById('mouseview-content') as HTMLElement;
+    this.audioBtn = document.getElementById('toggle-audio-btn');
   }
 
   public renderStats(
@@ -57,6 +60,10 @@ export class HudView {
   }
 
   public renderLevelPanel(state: LevelPanelState): void {
+    if (this.audioBtn) {
+      this.audioBtn.textContent = state.audioEnabled ? 'SFX:ON' : 'SFX:OFF';
+      this.audioBtn.style.color = state.audioEnabled ? '' : '#9aa5a2';
+    }
     const c = state.activeContract;
     const peekLine =
       state.viewZOffset !== 0
@@ -71,7 +78,7 @@ export class HudView {
       <div class="key-row"><span>Move (8-dir)</span><span class="key-cap">WASD/Arrows/Num</span></div>
       <div class="key-row"><span>Stairs / Peek</span><span class="key-cap">&lt;/&gt;/E · Wheel/PgUp</span></div>
       <div class="key-row"><span>Pickup / Use</span><span class="key-cap">G / 1-9</span></div>
-      <div class="key-row"><span>FOV / Rain</span><span class="key-cap">F(${state.fovEnabled ? 'ON' : 'OFF'}) T(${state.rainEnabled ? 'ON' : 'OFF'})</span></div>
+      <div class="key-row"><span>FOV/Rain/SFX</span><span class="key-cap">F(${state.fovEnabled ? 'ON' : 'OFF'}) T(${state.rainEnabled ? 'ON' : 'OFF'}) M(${state.audioEnabled ? 'ON' : 'OFF'})</span></div>
       <div class="contract-box">
         <div class="contract-title">Contract (+${c.bonusCryptos}₵ · +${c.bonusRep} Rep)</div>
         <div class="contract-detail">${escapeHtml(c.targetMeatName)} (≥${c.minFreshness}%) → ${escapeHtml(c.restaurantName)}</div>

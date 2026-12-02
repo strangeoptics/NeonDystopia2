@@ -11,13 +11,19 @@
         <section class="panel" id="stats-panel">
           <div class="panel-header panel-header-row">
             <span>Player Stats</span>
-            <button id="open-saves-btn" class="mini-btn" title="Profiles &amp; Saves (P)">SAVES</button>
+            <div class="header-btn-group">
+              <button id="open-bestiary-btn" class="mini-btn" title="Hunter's Bestiary / Bio-Codex (B — buy at Ripperdoc Vance)">CODEX</button>
+              <button id="open-saves-btn" class="mini-btn" title="Profiles &amp; Saves (P)">SAVES</button>
+            </div>
           </div>
           <div class="stats-body" id="stats-body"></div>
         </section>
 
         <section class="panel" id="level-panel">
-          <div class="panel-header">Elevation &amp; Controls</div>
+          <div class="panel-header panel-header-row">
+            <span>Elevation &amp; Controls</span>
+            <button id="toggle-audio-btn" class="mini-btn" title="Toggle Web Audio SFX &amp; Ambience (M)">SFX</button>
+          </div>
           <div class="level-body" id="level-body"></div>
         </section>
 
@@ -35,7 +41,23 @@
             <button id="shop-close-btn" class="inv-drop">ESC</button>
           </div>
           <div id="shop-list"></div>
-          <div class="shop-footer">Press 1-5 or click to buy · ESC to close</div>
+          <div class="shop-footer">Press 1-6 or click to buy · ESC to close</div>
+        </div>
+
+        <div id="bestiary-modal" class="panel hidden">
+          <div class="shop-header">
+            <span>HUNTER'S BIO-CODEX — BESTIARY (B)</span>
+            <button id="bestiary-close-btn" class="inv-drop">ESC</button>
+          </div>
+          <div id="bestiary-summary" class="bestiary-summary"></div>
+          <div id="bestiary-tabs" class="bestiary-tabs">
+            <button class="dev-btn bestiary-tab active" data-filter="all">All</button>
+            <button class="dev-btn bestiary-tab" data-filter="2">B2 Sewers</button>
+            <button class="dev-btn bestiary-tab" data-filter="1">B3 Sump</button>
+            <button class="dev-btn bestiary-tab" data-filter="0">B4 Reactor</button>
+          </div>
+          <div id="bestiary-list" class="bestiary-list"></div>
+          <div class="shop-footer">Fight creatures in combat to log them · Harvest with Precision/Thermal blades for max Cryptos · ESC/B to close</div>
         </div>
 
         <div id="saves-modal" class="panel hidden">

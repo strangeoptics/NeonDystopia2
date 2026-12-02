@@ -1,3 +1,5 @@
+import { BESTIARY_CATALOG, BestiarySystem } from '../systems/bestiarySystem';
+import { CUT_QUALITY_META } from '../systems/sashimiSystem';
 import { PLAYER_ARCHETYPES, TELEPORT_PRESETS } from '../systems/saveSystem';
 import { getOfferDisplayName, RIPPERDOC_OFFERS } from '../systems/shopSystem';
 import { PlayerArchetypeId, SaveSlotData } from '../types';
@@ -16,6 +18,9 @@ export interface ModalsCallbacks {
   onDeleteSave: (slotId: string) => void;
   onTeleport: (x: number, y: number, z: number, label?: string) => void;
   onCopySpawnUrl: () => void;
+  onRequestBestiary: () => void;
+  isBestiaryUnlocked: () => boolean;
+  getBestiarySystem: () => BestiarySystem;
   getPlayerPos: () => { x: number; y: number; z: number };
   getSavesList: () => SaveSlotData[];
   getActiveSaveId: () => string;
@@ -27,12 +32,18 @@ export class GameModals {
   public shopOpen = false;
   public savesOpen = false;
   public devOpen = false;
+  public bestiaryOpen = false;
 
   private shopModal: HTMLElement;
   private shopList: HTMLElement;
   private savesModal: HTMLElement;
   private savesList: HTMLElement;
   private devModal: HTMLElement;
+  private bestiaryModal: HTMLElement;
+  private bestiarySummary: HTMLElement;
+  private bestiaryList: HTMLElement;
+  private bestiaryBtn: HTMLElement | null;
+  private bestiaryFilter: string = 'all';
   private devXInput: HTMLInputElement;
   private devYInput: HTMLInputElement;
   private devZInput: HTMLInputElement;
@@ -45,6 +56,10 @@ export class GameModals {
     this.savesModal = document.getElementById('saves-modal') as HTMLElement;
     this.savesList = document.getElementById('saves-list') as HTMLElement;
     this.devModal = document.getElementById('dev-modal') as HTMLElement;
+    this.bestiaryModal = document.getElementById('bestiary-modal') as HTMLElement;
+    this.bestiarySummary = document.getElementById('bestiary-summary') as HTMLElement;
+    this.bestiaryList = document.getElementById('bestiary-list') as HTMLElement;
+    this.bestiaryBtn = document.getElementById('open-bestiary-btn');
     this.devXInput = document.getElementById('dev-x') as HTMLInputElement;
     this.devYInput = document.getElementById('dev-y') as HTMLInputElement;
     this.devZInput = document.getElementById('dev-z') as HTMLInputElement;
@@ -54,16 +69,39 @@ export class GameModals {
     document.getElementById('saves-close-btn')?.addEventListener('click', () => this.closeSaves());
     document.getElementById('save-now-btn')?.addEventListener('click', () => this.cb.onSaveNow());
     document.getElementById('dev-close-btn')?.addEventListener('click', () => this.closeDev());
+    document.getElementById('bestiary-close-btn')?.addEventListener('click', () => this.closeBestiary());
+    this.bestiaryBtn?.addEventListener('click', () => this.cb.onRequestBestiary());
+
+    const tabs = document.querySelectorAll<HTMLButtonElement>('.bestiary-tab');
+    tabs.forEach((tab) => {
+      tab.addEventListener('click', () => {
+        this.bestiaryFilter = tab.dataset.filter ?? 'all';
+        tabs.forEach((t) => t.classList.toggle('active', t === tab));
+        this.renderBestiary();
+      });
+    });
 
     this.setupSavesForm();
     this.setupDevPanel();
+    this.syncBestiaryButton();
   }
 
   public get isAnyOpen(): boolean {
-    return this.shopOpen || this.savesOpen || this.devOpen;
+    return this.shopOpen || this.savesOpen || this.devOpen || this.bestiaryOpen;
+  }
+
+  public syncBestiaryButton(): void {
+    if (!this.bestiaryBtn) return;
+    const unlocked = this.cb.isBestiaryUnlocked();
+    this.bestiaryBtn.textContent = unlocked ? 'CODEX' : 'CODEX🔒';
+    this.bestiaryBtn.classList.toggle('locked', !unlocked);
+    this.bestiaryBtn.title = unlocked
+      ? "Open Hunter's Bestiary / Bio-Codex (B)"
+      : "Locked — Buy Hunter's Bio-Codex (25₵) at Ripperdoc Vance (1F)";
   }
 
   public openShop(): void {
+    this.closeBestiary();
     this.shopOpen = true;
     this.renderShop();
     this.shopModal.classList.remove('hidden');
@@ -76,22 +114,95 @@ export class GameModals {
 
   public renderShop(): void {
     this.shopList.innerHTML = '';
+    const bestiaryOwned = this.cb.isBestiaryUnlocked();
     RIPPERDOC_OFFERS.forEach((offer, idx) => {
+      const owned = Boolean(offer.unlocksBestiary && bestiaryOwned);
       const row = document.createElement('div');
-      row.className = 'shop-row';
+      row.className = `shop-row${owned ? ' owned' : ''}`;
       row.innerHTML = `
-        <span class="shop-row-name">${idx + 1}. ${getOfferDisplayName(offer)}</span>
-        <span class="shop-row-tag">${offer.tag}</span>
-        <span class="shop-row-price">${offer.price}₵</span>
+        <span class="shop-row-name">${idx + 1}. ${escapeHtml(getOfferDisplayName(offer))}</span>
+        <span class="shop-row-tag">${escapeHtml(offer.tag)}</span>
+        <span class="shop-row-price">${owned ? 'OWNED' : `${offer.price}₵`}</span>
       `;
       row.addEventListener('click', () => this.cb.onPurchaseOffer(idx));
       this.shopList.appendChild(row);
     });
   }
 
+  public openBestiary(): void {
+    this.closeShop();
+    this.closeSaves();
+    this.closeDev();
+    this.bestiaryOpen = true;
+    this.renderBestiary();
+    this.bestiaryModal.classList.remove('hidden');
+  }
+
+  public closeBestiary(): void {
+    this.bestiaryOpen = false;
+    this.bestiaryModal.classList.add('hidden');
+  }
+
+  public renderBestiary(): void {
+    const sys = this.cb.getBestiarySystem();
+    const counts = sys.getCounts();
+    this.bestiarySummary.innerHTML = `
+      <span>Discovered: <b>${counts.discovered}/${counts.total}</b></span>
+      <span>Harvested: <b>${counts.harvested}/${counts.total}</b></span>
+    `;
+
+    this.bestiaryList.innerHTML = '';
+    const entries =
+      this.bestiaryFilter === 'all'
+        ? BESTIARY_CATALOG
+        : BESTIARY_CATALOG.filter((e) => String(e.habitatZ) === this.bestiaryFilter);
+
+    for (const entry of entries) {
+      const rec = sys.getProgress(entry.templateId);
+      const card = document.createElement('div');
+
+      if (!rec.seen) {
+        card.className = 'bestiary-card undiscovered';
+        card.innerHTML = `
+          <div class="bestiary-card-head">
+            <div class="bestiary-card-title">
+              <span class="bestiary-glyph">?</span>
+              <span>??? (Unencountered)</span>
+            </div>
+            <span class="bestiary-meta">Tier ${entry.meatTier}</span>
+          </div>
+          <div class="bestiary-meta">Habitat: ${escapeHtml(entry.habitatLabel)} · ${escapeHtml(entry.habitatDetail)}</div>
+        `;
+      } else {
+        card.className = 'bestiary-card';
+        const fgColor = `rgb(${entry.fg.r}, ${entry.fg.g}, ${entry.fg.b})`;
+        const statusBadge =
+          rec.harvestedCount > 0
+            ? `<span class="bestiary-badge">★ HARVESTED ×${rec.harvestedCount}${rec.bestCut ? ` · Best: ${CUT_QUALITY_META[rec.bestCut].label}` : ''}</span>`
+            : `<span class="bestiary-badge seen">ENCOUNTERED</span>`;
+        card.innerHTML = `
+          <div class="bestiary-card-head">
+            <div class="bestiary-card-title">
+              <span class="bestiary-glyph" style="color:${fgColor}">${escapeHtml(entry.glyph)}</span>
+              <span>${escapeHtml(entry.name)}</span>
+            </div>
+            ${statusBadge}
+          </div>
+          <div class="bestiary-meta">Habitat: ${escapeHtml(entry.habitatLabel)} — ${escapeHtml(entry.habitatDetail)}</div>
+          <div class="bestiary-meta">Drop: <b>${escapeHtml(entry.meatName)}</b> (Tier ${entry.meatTier} · Base ${entry.baseMeatValue}₵) · HP ${entry.hp} / ATK ${entry.attack} / DEF ${entry.defense}</div>
+          <div class="bestiary-weapon">Best Cut Weapon: ${escapeHtml(entry.bestWeaponTip)}</div>
+          <div class="bestiary-alt">Tip: ${escapeHtml(entry.altWeaponTip)}</div>
+        `;
+      }
+
+      this.bestiaryList.appendChild(card);
+    }
+  }
+
   public openSaves(): void {
     this.closeShop();
     this.closeDev();
+    this.closeBestiary();
     this.savesOpen = true;
     this.renderSavesList();
     this.savesModal.classList.remove('hidden');
@@ -155,6 +266,7 @@ export class GameModals {
   public openDev(): void {
     this.closeShop();
     this.closeSaves();
+    this.closeBestiary();
     this.devOpen = true;
     this.syncDevCoords();
     this.devModal.classList.remove('hidden');

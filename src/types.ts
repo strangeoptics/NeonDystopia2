@@ -190,6 +190,12 @@ export interface PlayerArchetype {
   startingItems: string[];
 }
 
+export interface BestiaryProgressRecord {
+  seen: boolean;
+  harvestedCount: number;
+  bestCut?: CutQuality;
+}
+
 export interface SaveSlotData {
   id: string;
   playerName: string;
@@ -207,6 +213,10 @@ export interface SaveSlotData {
   defeatedEnemyIds: string[];
   /** Ground items snapshot */
   worldItems: WorldItem[];
+  /** Whether the Hunter's Bio-Codex (Bestiary) has been purchased */
+  bestiaryUnlocked?: boolean;
+  /** Discovered & harvested creature records */
+  bestiaryProgress?: Record<string, BestiaryProgressRecord>;
 }
 
 export interface PlayerStats {
