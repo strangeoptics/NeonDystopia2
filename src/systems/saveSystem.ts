@@ -99,6 +99,7 @@ export interface SaveSnapshotInput {
   openedTiles?: Iterable<string>;
   bestiaryUnlocked?: boolean;
   bestiaryProgress?: Record<string, BestiaryProgressRecord>;
+  worldSeed?: number;
 }
 
 export class SaveSystem {
@@ -208,6 +209,7 @@ export class SaveSystem {
       })),
       bestiaryUnlocked: input.bestiaryUnlocked ?? false,
       bestiaryProgress: input.bestiaryProgress ?? {},
+      worldSeed: input.worldSeed ?? input.world.seed,
     };
   }
 }

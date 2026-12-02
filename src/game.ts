@@ -71,7 +71,7 @@ export class NeonDystopiaGame {
   private turnsSinceSave = 0;
 
   constructor() {
-    this.world = createWorld();
+    this.world = createWorld(this.generateWorldSeed());
     this.playerEntity = this.findPlayerEntity(this.world);
     const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
     this.container = document.getElementById('viewport-container') as HTMLElement;
@@ -226,8 +226,12 @@ export class NeonDystopiaGame {
     return found;
   }
 
-  private resetWorld(): void {
-    this.world = createWorld();
+  private generateWorldSeed(): number {
+    return (Math.floor(Math.random() * 0x7fffffff) + 1) >>> 0;
+  }
+
+  private resetWorld(seed: number): void {
+    this.world = createWorld(seed);
     this.playerEntity = this.findPlayerEntity(this.world);
     this.fov = new FovSystem(this.world);
     this.lighting.invalidateStatic();
@@ -633,6 +637,7 @@ export class NeonDystopiaGame {
       openedTiles: this.openedTiles,
       bestiaryUnlocked: bestiaryState.unlocked,
       bestiaryProgress: bestiaryState.progress,
+      worldSeed: this.world.seed,
     });
     this.saves.saveGame(snap);
     if (announce) {
@@ -642,7 +647,7 @@ export class NeonDystopiaGame {
   }
 
   private applySaveSlot(slot: SaveSlotData, silent = false): void {
-    this.resetWorld();
+    this.resetWorld(slot.worldSeed ?? 2077);
     this.saves.applyOpenedTiles(this.world, slot.openedTiles ?? []);
 
     const deadSet = new Set(slot.defeatedEnemyIds ?? []);
@@ -694,7 +699,7 @@ export class NeonDystopiaGame {
   }
 
   private restartCurrentRun(): void {
-    this.resetWorld();
+    this.resetWorld(this.generateWorldSeed());
     const loadout = createStartingLoadout(this.archetypeId);
 
     this.defeatedEnemyIds = [];
@@ -721,14 +726,14 @@ export class NeonDystopiaGame {
     this.audio.playUiToggle();
     this.addLog('You wake up. The room is depressing, tiny and sterile. You remember ... a capsule hotel.');
     this.addLog(
-      `Run restarted for "${this.playerName}" (${PLAYER_ARCHETYPES[this.archetypeId].name}).`,
+      `Run restarted for "${this.playerName}" (${PLAYER_ARCHETYPES[this.archetypeId].name}) · Sewer Seed #${this.world.seed}.`,
       'highlight'
     );
   }
 
   private startNewRunner(name: string, archetypeId: PlayerArchetypeId): void {
     const cleanName = name.trim() || 'Runner';
-    this.resetWorld();
+    this.resetWorld(this.generateWorldSeed());
     const loadout = createStartingLoadout(archetypeId);
 
     this.activeSaveId = `runner-${Date.now()}`;

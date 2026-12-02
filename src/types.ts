@@ -217,6 +217,8 @@ export interface SaveSlotData {
   bestiaryUnlocked?: boolean;
   /** Discovered & harvested creature records */
   bestiaryProgress?: Record<string, BestiaryProgressRecord>;
+  /** Seed used for procedural underground sewer generation */
+  worldSeed?: number;
 }
 
 export interface PlayerStats {
@@ -247,6 +249,7 @@ export interface DistrictZone {
 }
 
 export interface WorldData {
+  seed: number;
   width: number;
   height: number;
   levels: number;
