@@ -2,6 +2,7 @@ import { FovSystem, Visibility } from './fov';
 import { shadeColor, TileLight, ViewportBounds } from './lighting';
 import { RainSystem } from './rain';
 import { Entity, RGB, Tile, Vehicle, WorldData, WorldItem } from './types';
+import { GROUND_Z } from './world/tiles';
 
 export interface CellInspection {
   x: number;
@@ -10,6 +11,7 @@ export interface CellInspection {
   depthDelta: number;
   visibility: Visibility;
   tile: Tile;
+  overheadSign?: { tile: Tile; z: number; floorsAbove: number };
   item?: WorldItem;
   entity?: Entity;
   vehicle?: Vehicle;
@@ -115,6 +117,17 @@ export class AsciiRenderer {
     if (!light) return null;
 
     const visibility = fov.getVisibility(foundZ, x, y);
+    let overheadSign: { tile: Tile; z: number; floorsAbove: number } | undefined;
+    if (visibility === 2 && viewZ >= GROUND_Z && tile.kind !== 'neon_sign') {
+      for (let oz = viewZ + 1; oz < world.levels; oz++) {
+        const upTile = world.tiles[oz][y][x];
+        if (upTile.kind === 'neon_sign') {
+          overheadSign = { tile: upTile, z: oz, floorsAbove: oz - viewZ };
+          break;
+        }
+      }
+    }
+
     const item = visibility === 2 ? world.items.find((it) => it.z === foundZ && it.x === x && it.y === y) : undefined;
     const entity =
       visibility === 2 ? world.entities.find((e) => e.z === foundZ && e.x === x && e.y === y) : undefined;
@@ -134,6 +147,7 @@ export class AsciiRenderer {
       depthDelta: viewZ - foundZ,
       visibility,
       tile,
+      overheadSign,
       item,
       entity,
       vehicle,
@@ -462,6 +476,44 @@ export class AsciiRenderer {
           ctx.fillStyle = shadeColor(worldItem.item.fg, light, depthDelta, depthDelta === 0);
           ctx.fillText(worldItem.item.glyph, px, py);
           continue;
+        }
+
+        // Render base tile glyph (or project overhead neon signs on surface facades!)
+        if (viewZ >= GROUND_Z && tile.kind !== 'neon_sign') {
+          let overheadNeon: { tile: Tile; delta: number } | null = null;
+          let hasOverheadSkybridge = false;
+          for (let oz = viewZ + 1; oz < world.levels; oz++) {
+            const upTile = world.tiles[oz][y][x];
+            if (upTile.kind === 'neon_sign' && !overheadNeon) {
+              overheadNeon = { tile: upTile, delta: oz - viewZ };
+            }
+            if (!tile.indoor && (upTile.name === 'Skybridge Grate' || upTile.kind === 'railing')) {
+              hasOverheadSkybridge = true;
+            }
+          }
+
+          if (overheadNeon) {
+            const upAtten = Math.pow(0.86, overheadNeon.delta);
+            const nr = Math.round(overheadNeon.tile.fg.r * upAtten);
+            const ng = Math.round(overheadNeon.tile.fg.g * upAtten);
+            const nb = Math.round(overheadNeon.tile.fg.b * upAtten);
+            ctx.fillStyle = `rgba(${nr}, ${ng}, ${nb}, ${(0.18 * upAtten).toFixed(3)})`;
+            ctx.fillRect(col * this.cellW, row * this.cellH, this.cellW, this.cellH);
+            const neonCss = `rgb(${nr}, ${ng}, ${nb})`;
+            ctx.save();
+            ctx.shadowColor = neonCss;
+            ctx.shadowBlur = 7;
+            ctx.fillStyle = neonCss;
+            ctx.fillText(overheadNeon.tile.glyph, px, py);
+            ctx.restore();
+            continue;
+          }
+
+          if (hasOverheadSkybridge) {
+            // Subtle dark shadow + faint steel girder outline showing an overhead skybridge above the street
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+            ctx.fillRect(col * this.cellW, row * this.cellH, this.cellW, this.cellH);
+          }
         }
 
         const selfEmissive =

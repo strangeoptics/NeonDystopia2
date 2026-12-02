@@ -8,6 +8,7 @@ export class FovSystem {
   private levels: number;
   private visible: Uint8Array[]; // [z][y * width + x]
   private explored: Uint8Array[]; // [z][y * width + x]
+  private writeExplored = true;
   public enabled = true;
   public radius = 22;
 
@@ -39,7 +40,8 @@ export class FovSystem {
    * When an open-air ('empty') tile on originZ is visible, the first solid tile directly
    * underneath it on a lower Z-level is also marked visible & explored.
    */
-  public compute(world: WorldData, originX: number, originY: number, originZ: number): void {
+  public compute(world: WorldData, originX: number, originY: number, originZ: number, recordExplored = true): void {
+    this.writeExplored = recordExplored;
     for (let z = 0; z < this.levels; z++) {
       this.visible[z].fill(0);
     }
@@ -76,14 +78,18 @@ export class FovSystem {
     if (x < 0 || y < 0 || x >= this.width || y >= this.height) return;
     const idx = y * this.width + x;
     this.visible[viewZ][idx] = 1;
-    this.explored[viewZ][idx] = 1;
+    if (this.writeExplored) {
+      this.explored[viewZ][idx] = 1;
+    }
 
     // If open air on viewZ, look straight down and mark the visible ground/lower floor tile too
     if (world.tiles[viewZ][y][x].kind === 'empty') {
       for (let z = viewZ - 1; z >= 0; z--) {
         if (world.tiles[z][y][x].kind !== 'empty') {
           this.visible[z][idx] = 1;
-          this.explored[z][idx] = 1;
+          if (this.writeExplored) {
+            this.explored[z][idx] = 1;
+          }
           break;
         }
       }

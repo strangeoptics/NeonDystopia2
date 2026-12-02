@@ -23,7 +23,7 @@ import {
 import { buyShopOffer, getOfferDisplayName, RIPPERDOC_OFFERS } from './systems/shopSystem';
 import { TrafficSystem } from './systems/trafficSystem';
 import { Entity, Item, LogMessage, PlayerArchetypeId, PlayerStats, SaveSlotData, WorldData } from './types';
-import { B1_Z, B2_Z, B3_Z, B4_Z, createWorld, PLAYER_START_Z } from './world';
+import { B1_Z, B2_Z, B3_Z, B4_Z, createWorld, GROUND_Z, PLAYER_START_Z } from './world';
 
 export class NeonDystopiaGame {
   private world: WorldData;
@@ -47,6 +47,8 @@ export class NeonDystopiaGame {
   private savesOpen = false;
   private devOpen = false;
   private godMode = false;
+  /** Temporary camera Z-level offset for Z-Peek (Mouse Wheel / PageUp / PageDown) */
+  private viewZOffset = 0;
 
   // Profile & Save metadata
   private activeSaveId = 'runner-default';
@@ -153,6 +155,31 @@ export class NeonDystopiaGame {
     return this.world.entities[0];
   }
 
+  private get effectiveViewZ(): number {
+    return Math.max(0, Math.min(this.world.levels - 1, this.player.z + this.viewZOffset));
+  }
+
+  private adjustViewZPeek(delta: number): void {
+    const p = this.player;
+    // Prevent x-raying below street level when standing on surface/upper floors
+    const minZ = p.z >= GROUND_Z ? GROUND_Z : 0;
+    const maxZ = this.world.levels - 1;
+    const targetZ = Math.max(minZ, Math.min(maxZ, this.effectiveViewZ + delta));
+    const nextOffset = targetZ - p.z;
+    if (nextOffset === this.viewZOffset) return;
+
+    this.viewZOffset = nextOffset;
+    this.fov.compute(this.world, p.x, p.y, this.effectiveViewZ, this.viewZOffset === 0);
+    this.renderLevelPanel();
+  }
+
+  private resetViewZPeek(): void {
+    if (this.viewZOffset === 0) return;
+    this.viewZOffset = 0;
+    this.fov.compute(this.world, this.player.x, this.player.y, this.player.z, true);
+    this.renderLevelPanel();
+  }
+
   private getEquippedWeapon(): Item | undefined {
     return this.inventory.find((it) => it.category === 'weapon' && it.equipped);
   }
@@ -195,13 +222,24 @@ export class NeonDystopiaGame {
           this.fov,
           tilePos.x,
           tilePos.y,
-          this.player.z
+          this.effectiveViewZ
         );
         this.renderMouseview(info);
       } else {
         this.renderMouseview(null);
       }
     });
+
+    canvas.addEventListener(
+      'wheel',
+      (e) => {
+        if (this.shopOpen || this.savesOpen || this.devOpen) return;
+        e.preventDefault();
+        // Scroll up = look up a floor (+1), scroll down = look down a floor (-1)
+        this.adjustViewZPeek(e.deltaY < 0 ? 1 : -1);
+      },
+      { passive: false }
+    );
 
     canvas.addEventListener('mouseleave', () => {
       this.hoverTile = null;
@@ -268,6 +306,19 @@ export class NeonDystopiaGame {
 
     if (key === 'p' || key === 'P') {
       this.openSavesModal();
+      return true;
+    }
+
+    if (key === 'PageUp') {
+      this.adjustViewZPeek(1);
+      return true;
+    }
+    if (key === 'PageDown') {
+      this.adjustViewZPeek(-1);
+      return true;
+    }
+    if (key === 'Home' || key === '0') {
+      this.resetViewZPeek();
       return true;
     }
 
@@ -338,6 +389,7 @@ export class NeonDystopiaGame {
   }
 
   private tryMovePlayer(dx: number, dy: number): void {
+    this.viewZOffset = 0;
     const p = this.player;
     const nx = p.x + dx;
     const ny = p.y + dy;
@@ -577,6 +629,7 @@ export class NeonDystopiaGame {
       }
     }
 
+    this.viewZOffset = 0;
     p.x = destX;
     p.y = destY;
     p.z = targetZ;
@@ -1103,7 +1156,8 @@ export class NeonDystopiaGame {
     const vp = this.renderer.getViewportSize();
     this.rain.update(dt, vp.camX, vp.camY);
     this.lightMap = computeLighting(this.world, this.elapsedSec, bounds);
-    this.renderer.render(this.world, this.lightMap, this.fov, this.player.z, this.hoverTile, this.elapsedSec, this.rain);
+    const vz = this.effectiveViewZ;
+    this.renderer.render(this.world, this.lightMap, this.fov, vz, this.hoverTile, this.elapsedSec, this.rain);
 
     if (this.hoverTile) {
       const info = this.renderer.inspectCell(
@@ -1112,7 +1166,7 @@ export class NeonDystopiaGame {
         this.fov,
         this.hoverTile.x,
         this.hoverTile.y,
-        this.player.z
+        vz
       );
       this.renderMouseview(info);
     }
@@ -1147,15 +1201,21 @@ export class NeonDystopiaGame {
 
   private renderLevelPanel(): void {
     const p = this.player;
+    const vz = this.effectiveViewZ;
     const name = this.world.levelNames[p.z];
     const c = this.contracts.active;
+    const peekLine =
+      this.viewZOffset !== 0
+        ? `<div class="key-row" style="color:#5ce1e6;font-weight:bold"><span>PEEKING</span><span>${this.world.levelNames[vz]} (${this.viewZOffset > 0 ? `+${this.viewZOffset}` : this.viewZOffset}F)</span></div>`
+        : '';
     this.levelBody.innerHTML = `
       <div class="floor-badge">${name} (Z=${p.z})</div>
+      ${peekLine}
       <div class="key-row"><span>District</span><span class="key-cap">${this.currentDistrict}</span></div>
       <div class="key-row"><span>Pos</span><span class="key-cap">${p.x}, ${p.y}</span></div>
       <div style="height:6px"></div>
       <div class="key-row"><span>Move (8-dir)</span><span class="key-cap">WASD/Arrows/Num</span></div>
-      <div class="key-row"><span>Stairs</span><span class="key-cap">&lt; / &gt; or E</span></div>
+      <div class="key-row"><span>Stairs / Peek</span><span class="key-cap">&lt;/&gt;/E · Wheel/PgUp</span></div>
       <div class="key-row"><span>Pickup / Use</span><span class="key-cap">G / 1-9</span></div>
       <div class="key-row"><span>FOV / Rain</span><span class="key-cap">F(${this.fov.enabled ? 'ON' : 'OFF'}) T(${this.rain.enabled ? 'ON' : 'OFF'})</span></div>
       <div class="contract-box">
@@ -1302,6 +1362,10 @@ export class NeonDystopiaGame {
       } else {
         desc = `${info.item.item.description} (Stand on tile & press G)`;
       }
+    } else if (info.overheadSign) {
+      const fl = info.overheadSign.floorsAbove;
+      title = `${info.overheadSign.tile.name} (${fl}F Above · Z=${info.overheadSign.z})`;
+      desc = `Overhead facade neon sign mounted ${fl} floor${fl > 1 ? 's' : ''} above. Scroll Mouse Wheel or press PageUp to peek!`;
     }
 
     this.mouseviewEl.innerHTML = `
