@@ -1132,7 +1132,8 @@ export class NeonDystopiaGame {
       this.hoverTile,
       this.elapsedSec,
       this.rain,
-      fx.thermalRange
+      fx.thermalRange,
+      fx.humanityState === 'cyberpsycho' && !fx.neuroBlockerActive
     );
 
     if (this.hoverTile) {

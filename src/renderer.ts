@@ -374,7 +374,8 @@ export class AsciiRenderer {
     hoverTile: { x: number; y: number } | null,
     timeSec = 0,
     rain?: RainSystem,
-    thermalRange = 0
+    thermalRange = 0,
+    cyberpsychoGlitch = false
   ): void {
     const ctx = this.ctx;
     const totalW = this.viewCols * this.cellW;
@@ -388,6 +389,26 @@ export class AsciiRenderer {
     ctx.fillRect(0, 0, totalW, totalH);
 
     this.rebuildSpatialMaps(world, viewZ);
+
+    // Cyberpsycho RGB-split flicker pulse (±2px red/cyan chromatic ghost on @ & nearby hostiles)
+    let rgbSplitOffset = 0;
+    let playerX = -1000;
+    let playerY = -1000;
+    if (cyberpsychoGlitch) {
+      const cycle = timeSec % 3.4;
+      if (cycle < 0.16) {
+        rgbSplitOffset = 2;
+      } else if (cycle > 0.24 && cycle < 0.31) {
+        rgbSplitOffset = -2;
+      }
+      if (rgbSplitOffset !== 0) {
+        const player = world.entities.find((e) => e.kind === 'player');
+        if (player) {
+          playerX = player.x;
+          playerY = player.y;
+        }
+      }
+    }
 
     const rainEnabled = Boolean(rain && rain.enabled);
     if (rainEnabled) {
@@ -475,11 +496,23 @@ export class AsciiRenderer {
         const ent = this.entityMap.get(cellKey);
         if (ent) {
           const isPlayer = ent.kind === 'player';
+          const applyRgbSplit =
+            rgbSplitOffset !== 0 &&
+            depthDelta === 0 &&
+            (isPlayer ||
+              (Boolean(ent.hostile) && Math.abs(ent.x - playerX) <= 10 && Math.abs(ent.y - playerY) <= 10));
+
           if (ent.hitFlash && ent.hitFlash > 0) {
             ctx.fillStyle = 'rgba(255, 48, 62, 0.55)';
             ctx.fillRect(col * this.cellW, row * this.cellH, this.cellW, this.cellH);
             ctx.fillStyle = '#ffffff';
           } else {
+            if (applyRgbSplit) {
+              ctx.fillStyle = 'rgba(255, 58, 78, 0.72)';
+              ctx.fillText(ent.glyph, px - rgbSplitOffset, py);
+              ctx.fillStyle = 'rgba(64, 240, 255, 0.72)';
+              ctx.fillText(ent.glyph, px + rgbSplitOffset, py);
+            }
             ctx.fillStyle = shadeColor(ent.fg, lr, lg, lb, depthDelta, isPlayer || Boolean(ent.hostile && depthDelta === 0));
           }
           ctx.fillText(ent.glyph, px, py);
