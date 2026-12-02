@@ -45,8 +45,10 @@ Always run `npm run build` after code changes to verify strict TypeScript compil
   - `src/data/restaurants.ts` — 4-tier restaurant progression catalog (`gutter_cart`, `neon_ramen`, `kuro_neko`, `apex_omakase`).
 - **Simulation Systems (`src/systems/`)**:
   - `src/systems/npcSystem.ts` — `NpcSystem`: dialogue cycling, bump-to-attack combat, meat harvesting / Credchip loot drops, 8-directional hostile aggro AI (with corner-cutting prevention), and real-time ambient NPC wandering + hit-flash decay.
-  - `src/systems/sashimiSystem.ts` — Cut quality evaluation (`mangled`, `standard`, `clean`, `seared`), freshness grades (`Prime`, `Fresh`, `Stale`, `Spoiled`), per-turn freshness decay, and live meat valuation.
+  - `src/systems/sashimiSystem.ts` — Cut quality evaluation (`mangled`, `standard`, `clean`, `seared`), freshness grades (`Prime`, `Fresh`, `Stale`, `Spoiled`), cooler decay multipliers (`Insulated Cooler Bag`, `Cryo-Stasis Case`), per-turn freshness decay, and live meat valuation.
   - `src/systems/restaurantSystem.ts` — 4-tier restaurant delivery appraisal, reputation gates, Crypto payouts, and hunter rank titles.
+  - `src/systems/contractSystem.ts` — Reputation-scaled special restaurant delivery contracts with bonus Crypto & Rep payouts.
+  - `src/systems/shopSystem.ts` — Ripperdoc Vance's gear & cooling upgrade shop (`#shop-modal`, keys `1–5` / click, `Esc` to close).
   - `src/systems/trafficSystem.ts` — `TrafficSystem`: real-time vehicle & metro train movement, player yielding, crossroads yielding, and occupancy queries.
 - **World Builders (`src/world/` + `src/world.ts`)**:
   - `src/world/tiles.ts` — World constants (`WORLD_WIDTH = 108`, `WORLD_HEIGHT = 64`, `WORLD_LEVELS = 7`, `GROUND_Z = 3`, `PLAYER_START_Z = 4`), color palette, tile factories (`roadTileAt`, `manholeTile`, etc.), and drawing helpers (`drawBoxWalls`, `buildSkybridgeHorizontal`, etc.).

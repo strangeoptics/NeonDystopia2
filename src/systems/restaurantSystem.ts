@@ -13,6 +13,7 @@ export function getHunterRank(reputation: number): string {
 
 export interface SaleResult {
   soldCount: number;
+  soldItems: Item[];
   totalCryptos: number;
   totalRep: number;
 }
@@ -29,7 +30,7 @@ export function interactWithRestaurant(
 ): SaleResult {
   const rest = RESTAURANTS[restaurantId as RestaurantId];
   if (!rest) {
-    return { soldCount: 0, totalCryptos: 0, totalRep: 0 };
+    return { soldCount: 0, soldItems: [], totalCryptos: 0, totalRep: 0 };
   }
 
   // Reputation gate
@@ -38,16 +39,17 @@ export function interactWithRestaurant(
       `${rest.chefName} (${rest.name}): "You need ${rest.minReputation} Reputation to supply us (you have ${stats.reputation}). Start at a lower-tier stall!"`,
       'info'
     );
-    return { soldCount: 0, totalCryptos: 0, totalRep: 0 };
+    return { soldCount: 0, soldItems: [], totalCryptos: 0, totalRep: 0 };
   }
 
   const meatItems = inventory.filter((it) => it.category === 'meat');
   if (meatItems.length === 0) {
     log(rest.greeting, 'highlight');
-    return { soldCount: 0, totalCryptos: 0, totalRep: 0 };
+    return { soldCount: 0, soldItems: [], totalCryptos: 0, totalRep: 0 };
   }
 
   let soldCount = 0;
+  const soldItems: Item[] = [];
   let totalCryptos = 0;
   let totalRep = 0;
   const rejectedReasons: string[] = [];
@@ -84,6 +86,7 @@ export function interactWithRestaurant(
 
     inventory.splice(i, 1);
     soldCount++;
+    soldItems.push(item);
     totalCryptos += payout;
     totalRep += rest.repPerDelivery;
 
@@ -108,5 +111,5 @@ export function interactWithRestaurant(
     log(`${rest.chefName} declined: ${rejectedReasons.join(', ')}.`, 'info');
   }
 
-  return { soldCount, totalCryptos, totalRep };
+  return { soldCount, soldItems, totalCryptos, totalRep };
 }

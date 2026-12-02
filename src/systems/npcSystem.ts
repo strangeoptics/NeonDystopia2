@@ -110,6 +110,46 @@ export class NpcSystem {
       const isSeen = fov.getVisibility(ent.z, ent.x, ent.y) === 2 || dist <= 2.2;
       if (!isSeen) continue;
 
+      // Tactical Bait AI: Underground creatures (meatDrop) are lured by dropped meat on the floor!
+      if (ent.meatDrop) {
+        let nearestBaitIdx = -1;
+        let nearestBaitDist = 6.5;
+        for (let bi = 0; bi < world.items.length; bi++) {
+          const wi = world.items[bi];
+          if (wi.z !== ent.z || wi.item.category !== 'meat') continue;
+          const bDist = Math.hypot(wi.x - ent.x, wi.y - ent.y);
+          if (bDist < nearestBaitDist) {
+            nearestBaitDist = bDist;
+            nearestBaitIdx = bi;
+          }
+        }
+        if (nearestBaitIdx !== -1) {
+          const bait = world.items[nearestBaitIdx];
+          if (Math.max(Math.abs(bait.x - ent.x), Math.abs(bait.y - ent.y)) <= 1) {
+            world.items.splice(nearestBaitIdx, 1);
+            log(`${ent.name} is distracted devouring the dropped ${bait.item.name}!`, 'info');
+            continue;
+          }
+          // Step toward the bait instead of the player
+          const bx = Math.sign(bait.x - ent.x);
+          const by = Math.sign(bait.y - ent.y);
+          const bnx = ent.x + bx;
+          const bny = ent.y + by;
+          if (
+            bnx >= 0 &&
+            bny >= 0 &&
+            bnx < world.width &&
+            bny < world.height &&
+            world.tiles[ent.z][bny][bnx].walkable &&
+            !world.entities.some((o) => o.z === ent.z && o.x === bnx && o.y === bny)
+          ) {
+            ent.x = bnx;
+            ent.y = bny;
+            continue;
+          }
+        }
+      }
+
       // Adjacent (including diagonally): attack player!
       if (Math.max(Math.abs(player.x - ent.x), Math.abs(player.y - ent.y)) === 1) {
         const variance = Math.floor(Math.random() * 3) - 1;

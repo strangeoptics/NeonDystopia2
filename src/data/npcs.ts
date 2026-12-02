@@ -49,14 +49,14 @@ export const NPC_TEMPLATES: Record<NpcTemplateId, NpcBlueprint> = {
     ],
   },
   ripperdoc: {
-    name: 'Ripperdoc Vance',
-    description: 'A chrome-handed street surgeon calibrating an optical implant.',
+    name: 'Ripperdoc Vance (Gear & Coolers)',
+    description: 'A chrome-handed street surgeon selling cryo-coolers, blades, and stims. Bump to open shop.',
     glyph: 'd',
     fg: { r: 90, g: 245, b: 255 },
     kind: 'guest',
+    vendorShop: true,
     dialogue: [
-      'Ripperdoc: "Need new optics? Come back when you have more than 5 Cryptos."',
-      'Ripperdoc: "You can cut upstairs to the skybridge if you want to skip the street."',
+      'Ripperdoc: "Need a Cryo-Stasis Case or a Monowire Blade? Check my stock."',
     ],
   },
   gutter_chef: {

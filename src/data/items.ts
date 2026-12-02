@@ -18,6 +18,8 @@ export type ItemTemplateId =
   | 'subdermal_kevlar'
   | 'biomesh_exosuit'
   | 'reactor_aegis'
+  | 'insulated_cooler'
+  | 'cryo_case'
   | 'corp_shard';
 
 type ItemBlueprint = Omit<Item, 'id'>;
@@ -163,6 +165,22 @@ export const ITEM_TEMPLATES: Record<ItemTemplateId, ItemBlueprint> = {
     fg: { r: 105, g: 235, b: 255 },
     category: 'armor',
     defenseBonus: 10,
+  },
+  insulated_cooler: {
+    name: 'Insulated Cooler Bag',
+    description: 'Foil-lined courier thermal bag that cuts carried meat decay by 50%.',
+    glyph: '=',
+    fg: { r: 165, g: 235, b: 245 },
+    category: 'cooler',
+    decayMultiplier: 0.5,
+  },
+  cryo_case: {
+    name: 'Cryo-Stasis Case',
+    description: 'Pressurized liquid-nitrogen sashimi briefcase that cuts meat decay by 80%!',
+    glyph: '=',
+    fg: { r: 90, g: 225, b: 255 },
+    category: 'cooler',
+    decayMultiplier: 0.2,
   },
   corp_shard: {
     name: 'Corp Data Shard',

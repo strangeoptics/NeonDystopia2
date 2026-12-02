@@ -89,6 +89,7 @@ export interface Entity {
   lootCryptos?: number;
   meatDrop?: MeatDropSpec;
   restaurantId?: string;
+  vendorShop?: boolean;
   hitFlash?: number;
 }
 
@@ -113,7 +114,7 @@ export interface Vehicle {
   trimColor: RGB;
 }
 
-export type ItemCategory = 'consumable' | 'weapon' | 'armor' | 'currency' | 'keycard' | 'meat' | 'junk';
+export type ItemCategory = 'consumable' | 'weapon' | 'armor' | 'currency' | 'keycard' | 'meat' | 'cooler' | 'junk';
 
 export type WeaponCutStyle = 'blunt' | 'standard' | 'precision' | 'thermal';
 export type CutQuality = 'mangled' | 'standard' | 'clean' | 'seared';
@@ -132,6 +133,8 @@ export interface Item {
   equipped?: boolean;
   /** Weapon harvesting style (determines meat cut quality) */
   cutStyle?: WeaponCutStyle;
+  /** Cooling gear decay multiplier (e.g. 0.5 = 50% slower freshness decay) */
+  decayMultiplier?: number;
   /** Harvested sashimi meat metadata */
   freshness?: number;
   maxFreshness?: number;
@@ -139,6 +142,17 @@ export interface Item {
   cutQuality?: CutQuality;
   baseMeatValue?: number;
   meatTier?: 1 | 2 | 3;
+}
+
+export interface ContractSpec {
+  id: string;
+  restaurantId: string;
+  restaurantName: string;
+  targetMeatName: string;
+  minFreshness: number;
+  requiresCleanCut: boolean;
+  bonusCryptos: number;
+  bonusRep: number;
 }
 
 export interface WorldItem {

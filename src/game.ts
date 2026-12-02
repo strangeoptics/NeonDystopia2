@@ -3,14 +3,17 @@ import { FovSystem } from './fov';
 import { computeLighting, TileLight } from './lighting';
 import { RainSystem } from './rain';
 import { AsciiRenderer, CellInspection } from './renderer';
+import { ContractSystem } from './systems/contractSystem';
 import { NpcSystem } from './systems/npcSystem';
 import { getHunterRank, interactWithRestaurant } from './systems/restaurantSystem';
 import {
   calculateMeatValue,
   CUT_QUALITY_META,
   decayMeatTurn,
+  getBestCoolerInfo,
   getFreshnessGrade,
 } from './systems/sashimiSystem';
+import { buyShopOffer, getOfferDisplayName, RIPPERDOC_OFFERS } from './systems/shopSystem';
 import { TrafficSystem } from './systems/trafficSystem';
 import { Entity, Item, LogMessage, PlayerStats, WorldData } from './types';
 import { B1_Z, B2_Z, B3_Z, B4_Z, createWorld, PLAYER_START_Z } from './world';
@@ -22,6 +25,7 @@ export class NeonDystopiaGame {
   private rain: RainSystem;
   private npcs: NpcSystem;
   private traffic: TrafficSystem;
+  private contracts: ContractSystem;
   private lightMap: TileLight[][][];
   private stats: PlayerStats;
   private inventory: Item[] = [];
@@ -31,6 +35,7 @@ export class NeonDystopiaGame {
   private elapsedSec = 0;
   private currentDistrict = 'Capsule Hotel';
   private isDead = false;
+  private shopOpen = false;
 
   // DOM Elements
   private container: HTMLElement;
@@ -39,6 +44,8 @@ export class NeonDystopiaGame {
   private inventoryBody: HTMLElement;
   private logEl: HTMLElement;
   private mouseviewEl: HTMLElement;
+  private shopModal: HTMLElement;
+  private shopList: HTMLElement;
 
   constructor() {
     this.world = createWorld();
@@ -49,12 +56,17 @@ export class NeonDystopiaGame {
     this.inventoryBody = document.getElementById('inventory-body') as HTMLElement;
     this.logEl = document.getElementById('log-messages') as HTMLElement;
     this.mouseviewEl = document.getElementById('mouseview-content') as HTMLElement;
+    this.shopModal = document.getElementById('shop-modal') as HTMLElement;
+    this.shopList = document.getElementById('shop-list') as HTMLElement;
+    const shopCloseBtn = document.getElementById('shop-close-btn');
+    shopCloseBtn?.addEventListener('click', () => this.closeShop());
 
     this.renderer = new AsciiRenderer(canvas);
     this.fov = new FovSystem(this.world);
     this.rain = new RainSystem();
     this.npcs = new NpcSystem();
     this.traffic = new TrafficSystem();
+    this.contracts = new ContractSystem(0);
 
     this.stats = {
       hp: 100,
@@ -157,6 +169,19 @@ export class NeonDystopiaGame {
   private handleKeyDown(e: KeyboardEvent): boolean {
     const key = e.key;
     const code = e.code;
+
+    if (this.shopOpen) {
+      if (key === 'Escape') {
+        this.closeShop();
+        return true;
+      }
+      if (key >= '1' && key <= String(RIPPERDOC_OFFERS.length)) {
+        const idx = parseInt(key, 10) - 1;
+        this.purchaseOffer(idx);
+        return true;
+      }
+      return true;
+    }
 
     if (this.isDead) {
       if (key === 'r' || key === 'R') {
@@ -280,7 +305,11 @@ export class NeonDystopiaGame {
           this.addLog(t, tone)
         );
         if (res.soldCount > 0) {
+          this.contracts.checkDelivery(nearbyChef.restaurantId, res.soldItems, this.stats, (t, tone) =>
+            this.addLog(t, tone)
+          );
           this.renderStats();
+          this.renderLevelPanel();
           this.renderInventory();
         }
         return;
@@ -307,12 +336,20 @@ export class NeonDystopiaGame {
         this.runEnemyTurn();
         return;
       }
+      if (blocker.vendorShop) {
+        this.openShop();
+        return;
+      }
       if (blocker.restaurantId) {
         const res = interactWithRestaurant(blocker.restaurantId, this.inventory, this.stats, (t, tone) =>
           this.addLog(t, tone)
         );
         if (res.soldCount > 0) {
+          this.contracts.checkDelivery(blocker.restaurantId, res.soldItems, this.stats, (t, tone) =>
+            this.addLog(t, tone)
+          );
           this.renderStats();
+          this.renderLevelPanel();
           this.renderInventory();
         }
         return;
@@ -555,6 +592,47 @@ export class NeonDystopiaGame {
     this.recomputeStats();
     this.renderInventory();
     this.addLog(`Dropped ${item.name}.`, 'info');
+    if (item.category === 'meat') {
+      this.addLog('Nearby underground creatures may be lured by the dropped meat!', 'info');
+    }
+  }
+
+  private openShop(): void {
+    this.shopOpen = true;
+    this.renderShop();
+    this.shopModal.classList.remove('hidden');
+    this.addLog('Ripperdoc Vance: "Check out my coolers, blades, and stims."', 'info');
+  }
+
+  private closeShop(): void {
+    this.shopOpen = false;
+    this.shopModal.classList.add('hidden');
+  }
+
+  private purchaseOffer(idx: number): void {
+    const offer = RIPPERDOC_OFFERS[idx];
+    if (!offer) return;
+    const ok = buyShopOffer(offer, this.inventory, this.stats, (t, tone) => this.addLog(t, tone));
+    if (ok) {
+      this.renderStats();
+      this.renderInventory();
+      this.renderShop();
+    }
+  }
+
+  private renderShop(): void {
+    this.shopList.innerHTML = '';
+    RIPPERDOC_OFFERS.forEach((offer, idx) => {
+      const row = document.createElement('div');
+      row.className = 'shop-row';
+      row.innerHTML = `
+        <span class="shop-row-name">${idx + 1}. ${getOfferDisplayName(offer)}</span>
+        <span class="shop-row-tag">${offer.tag}</span>
+        <span class="shop-row-price">${offer.price}₵</span>
+      `;
+      row.addEventListener('click', () => this.purchaseOffer(idx));
+      this.shopList.appendChild(row);
+    });
   }
 
   private loop(timestamp: number): void {
@@ -599,18 +677,21 @@ export class NeonDystopiaGame {
     const s = this.stats;
     const hpColor = s.hp <= 30 ? 'color:#ff6868;font-weight:bold' : '';
     const rank = getHunterRank(s.reputation);
+    const cooler = getBestCoolerInfo(this.inventory);
+    const coolerLine = cooler.mult < 1 ? `\nCooler: ${cooler.label}` : '';
     this.statsBody.innerHTML =
       `<span style="${hpColor}">HP: ${s.hp}/${s.maxHp}</span>\n` +
       `Attack: ${s.attack}\n` +
       `Defense: ${s.defense}\n` +
       `<div class="stat-spacer"></div>` +
       `Cryptos: ${s.cryptos}\n` +
-      `Rep: ${s.reputation} (${rank})`;
+      `Rep: ${s.reputation} (${rank})${coolerLine}`;
   }
 
   private renderLevelPanel(): void {
     const p = this.player;
     const name = this.world.levelNames[p.z];
+    const c = this.contracts.active;
     this.levelBody.innerHTML = `
       <div class="floor-badge">${name} (Z=${p.z})</div>
       <div class="key-row"><span>District</span><span class="key-cap">${this.currentDistrict}</span></div>
@@ -620,6 +701,10 @@ export class NeonDystopiaGame {
       <div class="key-row"><span>Stairs</span><span class="key-cap">&lt; / &gt; or E</span></div>
       <div class="key-row"><span>Pickup / Use</span><span class="key-cap">G / 1-9</span></div>
       <div class="key-row"><span>FOV / Rain</span><span class="key-cap">F(${this.fov.enabled ? 'ON' : 'OFF'}) T(${this.rain.enabled ? 'ON' : 'OFF'})</span></div>
+      <div class="contract-box">
+        <div class="contract-title">Contract (+${c.bonusCryptos}₵ · +${c.bonusRep} Rep)</div>
+        <div class="contract-detail">${c.targetMeatName} (≥${c.minFreshness}%) → ${c.restaurantName}</div>
+      </div>
     `;
   }
 

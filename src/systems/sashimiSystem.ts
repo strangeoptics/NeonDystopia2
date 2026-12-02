@@ -62,24 +62,39 @@ export function createMeatItem(creature: Entity, cutQuality: CutQuality): Item |
   };
 }
 
+export function getBestCoolerInfo(inventory: Item[]): { mult: number; label: string } {
+  let bestMult = 1.0;
+  let bestLabel = 'None';
+  for (const item of inventory) {
+    if (item.category === 'cooler' && item.decayMultiplier !== undefined && item.decayMultiplier < bestMult) {
+      bestMult = item.decayMultiplier;
+      const pct = Math.round((1 - bestMult) * 100);
+      bestLabel = `${item.name.includes('Cryo') ? 'Cryo' : 'Cooler'} (-${pct}%)`;
+    }
+  }
+  return { mult: bestMult, label: bestLabel };
+}
+
 /**
  * Decays freshness for all meat items in player inventory and on the ground by 1 turn.
+ * Applies the player's best carried cooling gear multiplier to inventory meat.
  * Returns true if any inventory meat item changed freshness (so UI can re-render).
  */
 export function decayMeatTurn(inventory: Item[], worldItems: WorldItem[], log: LogFn): boolean {
   let inventoryChanged = false;
+  const cooler = getBestCoolerInfo(inventory);
 
   for (const item of inventory) {
     if (item.category !== 'meat' || item.freshness === undefined || item.freshness <= 0) continue;
     const prev = item.freshness;
-    const step = item.decayPerTurn ?? 1.4;
+    const step = (item.decayPerTurn ?? 1.4) * cooler.mult;
     item.freshness = Math.max(0, Number((prev - step).toFixed(2)));
     inventoryChanged = true;
 
     if (prev >= 50 && item.freshness < 50) {
       log(`Your ${item.name} is turning stale (${Math.round(item.freshness)}% fresh)!`, 'info');
     } else if (prev >= 20 && item.freshness < 20) {
-      log(`Your ${item.name} has SPOILED! Restaurants won't buy it anymore.`, 'danger');
+      log(`Your ${item.name} has SPOILED! Drop it (x) to use as creature bait.`, 'danger');
     }
   }
 

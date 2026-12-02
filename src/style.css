@@ -197,6 +197,99 @@ body {
   color: var(--text-dim);
 }
 
+.contract-box {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid #596360;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.contract-title {
+  color: var(--accent-yellow);
+  font-weight: bold;
+}
+
+.contract-detail {
+  color: var(--accent-cyan);
+}
+
+.hidden {
+  display: none !important;
+}
+
+#shop-modal {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 440px;
+  max-width: 92%;
+  padding: 12px 14px;
+  background-color: rgba(42, 44, 46, 0.96);
+  border: 2px solid var(--accent-cyan);
+  box-shadow: 0 0 24px rgba(0, 0, 0, 0.85);
+  z-index: 20;
+}
+
+.shop-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--accent-cyan);
+  font-weight: bold;
+  letter-spacing: 0.08em;
+  margin-bottom: 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #5a6666;
+}
+
+#shop-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.shop-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid #586260;
+  background-color: #2e3232;
+  cursor: pointer;
+}
+
+.shop-row:hover {
+  background-color: #3d4545;
+  border-color: var(--accent-yellow);
+}
+
+.shop-row-name {
+  color: var(--text-main);
+  font-weight: bold;
+}
+
+.shop-row-tag {
+  color: var(--accent-cyan);
+  font-size: 12px;
+}
+
+.shop-row-price {
+  color: var(--accent-yellow);
+  font-weight: bold;
+  min-width: 48px;
+  text-align: right;
+}
+
+.shop-footer {
+  margin-top: 10px;
+  font-size: 11px;
+  color: var(--text-dim);
+  text-align: center;
+}
+
 .level-body {
   line-height: 1.5;
   color: var(--text-dim);
