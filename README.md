@@ -4,7 +4,7 @@ Ein browserbasiertes **Cyberpunk ASCII Roguelike** mit 8 vertikalen Ebenen, dyna
 
 **▶️ [Jetzt direkt im Browser spielen (GitHub Pages)](https://strangeoptics.github.io/NeonDystopia2/)**
 
-![Straßenebene mit Neon-Regen, Verkehr und HUD](docs/screenshots/street-gf.png)
+![Straßenkreuzung mit fahrendem Verkehr, Scheinwerfern und Neon-Regen](docs/screenshots/street-gf.gif)
 
 ## Was ist das Spiel?
 
