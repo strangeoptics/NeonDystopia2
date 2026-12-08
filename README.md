@@ -2,6 +2,8 @@
 
 Ein browserbasiertes **Cyberpunk ASCII Roguelike** mit 8 vertikalen Ebenen, dynamischer Neon-Beleuchtung, Regen, taktischem Kampf, Cyberware und Schwarzmarkt-Sashimi-Jagd — gebaut mit TypeScript, Vite und HTML5 2D Canvas.
 
+**▶️ [Jetzt direkt im Browser spielen (GitHub Pages)](https://strangeoptics.github.io/NeonDystopia2/)**
+
 ![Straßenebene mit Neon-Regen, Verkehr und HUD](docs/screenshots/street-gf.png)
 
 ## Was ist das Spiel?
